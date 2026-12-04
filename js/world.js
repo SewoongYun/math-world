@@ -84,7 +84,7 @@ async function main() {
 
   /* 계절: 날짜에 따라 (교사용 창에서 바꿀 수 있음, gate.js) */
   const SN = SEASONS[window.GATE && window.GATE.season] ? window.GATE.season : 'summer', SE = SEASONS[SN];
-  scene.add(new THREE.HemisphereLight(SE.sky, SE.ground, 1.5));
+  const hemi = new THREE.HemisphereLight(SE.sky, SE.ground, 1.5); scene.add(hemi);
   const sun = new THREE.DirectionalLight(SE.sun, 2.7);
   sun.castShadow = true; sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 260; sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
@@ -234,14 +234,22 @@ async function main() {
   /* ── 장소 ── */
   const items = [...gates], updaters = [], pickRoots = [], built = {}, barrels = [], crates = [], pots = [];
   let watching = false;                                     // 체험물이 "지금은 여기를 봐 주세요" 하는 동안 (공 경주 등): 대화창을 잠깐 접음
+  let moodNow = null;                                       // 체험물이 정해 주는 분위기 (바닷속 수족관): { name, sub, music, light }
+  const warpTo = (w, h, yaw, snd) => { if (riding) return; UI.fade(() => { seat = null; target = null; marker.visible = false; pl.x = w[0]; pl.z = w[1]; pl.y = 0; pl.vy = 0; pl.heading = h; cam.yaw = yaw; look.set(pl.x, 1.2, pl.z); }, snd); };
+  let seat = null, wave = 0;                                // 앉아 있는 동안: { x, z, y(앉은 높이), h(보는 방향), ox, oz(일어설 자리), it } · 손 흔드는 시간
+  const lmSeats = [];
+  const sitDown = s => { if (riding || mapOn || seat || pl.y > 0) return; seat = { ...s, sx: pl.x, sz: pl.z, t: 0, k: 0, out: null }; idle = 0; target = null; marker.visible = false; if (s.y) SFX.play('jump'); };
+  const standUp = () => { if (seat && seat.out == null) seat.out = 0; };
+  const sitHere = () => { if (seat) standUp(); else sitDown({ x: pl.x, z: pl.z, y: 0, h: pl.heading, ox: pl.x, oz: pl.z, it: null }); };
+  const doWave = () => { if (riding || mapOn || !started()) return; wave = 1.5; SFX.play('talk'); };
   let riding = null;                                        // 체험물이 캐릭터를 태우고 있는 동안 (미끄럼틀): { dur, at(t), end(), t, world, rot }
-  const startRide = (spec, world, rot) => { if (riding || mapOn) return false; riding = { ...spec, t: 0, world, rot }; target = null; marker.visible = false; renderPrompt(); return true; };
+  const startRide = (spec, world, rot) => { if (riding || mapOn) return false; seat = null; riding = { ...spec, t: 0, world, rot }; target = null; marker.visible = false; renderPrompt(); return true; };
   const stopRide = cut => { const r = riding; if (!r) return; riding = null; pl.y = 0; pl.vy = 0; if (r.end) r.end(!!cut); renderPrompt(); };
   for (const p of W.places) {
     const a = (p.rot || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
     const world = (lx, lz) => [p.at[0] + lx * cs + lz * sn, p.at[1] - lx * sn + lz * cs];
     const local = (x, z) => { const dx = x - p.at[0], dz = z - p.at[1]; return [dx * cs - dz * sn, dx * sn + dz * cs]; };
-    const b = (builders[p.kind] || builders.house)(p, { rnd, world, free: (x, z) => free(x, z, 1), ride: spec => startRide(spec, world, a) });
+    const b = (builders[p.kind] || builders.house)(p, { rnd, world, free: (x, z) => free(x, z, 1), ride: spec => startRide(spec, world, a), warp: (lx, lz, h, snd) => warpTo(world(lx, lz), h + a, a, snd) });
     b.group.position.set(p.at[0], 0, p.at[1]); b.group.rotation.y = a; scene.add(b.group);
 
     const addBox = (x1, z1, x2, z2) => { const A = world(x1, z1), C = world(x2, z2); boxes.push([Math.min(A[0], C[0]), Math.min(A[1], C[1]), Math.max(A[0], C[0]), Math.max(A[1], C[1])]); };
@@ -250,6 +258,8 @@ async function main() {
     (b.boxes || []).forEach(q => addBox(q[0], q[1], q[2], q[3]));
     (b.circles || []).forEach(q => { const w = world(q[0], q[1]); circles.push([w[0], w[1], q[2]]); });
     keepouts.push([p.at[0], p.at[1], b.keep != null ? b.keep : 13]);
+    (b.keepouts || []).forEach(q => { const w = world(q[0], q[1]); keepouts.push([w[0], w[1], q[2]]); });
+    (b.walks || []).forEach(q => { const A = world(q[0], q[1]), E = world(q[2], q[3]), len = Math.hypot(E[0] - A[0], E[1] - A[1]) || 1; WALKS.push({ p0: A, ux: (E[0] - A[0]) / len, uz: (E[1] - A[1]) / len, len, half: q[4] }); });      // 걸을 수 있는 곳 더하기 (부두·바닷속)
     if (b.size) {                                           // 집 둘레의 살림살이: 통·상자·꽃화분
       const hw = b.size[0] / 2, hd = b.size[1] / 2;
       [[barrels, -hw - .8, hd - .2, .5], [barrels, -hw - .9, hd - 1.4, .5], [crates, hw + .8, hd - .4, .55], [pots, -1.9, hd + .5, .35], [pots, 1.9, hd + .5, .35]]
@@ -344,6 +354,7 @@ async function main() {
     lm.group.position.set(best[0], 0, best[1]); scene.add(lm.group);
     if (lm.r) circles.push([best[0], best[1], lm.r]);
     (lm.boxes || []).forEach(q => boxes.push([best[0] + q[0], best[1] + q[1], best[0] + q[2], best[1] + q[3]]));
+    (lm.seats || []).forEach(q => lmSeats.push([best[0] + q[0], best[1] + q[1], q[2], q[3]]));
     keepouts.push([best[0], best[1], lm.keep + 2]);
     if (lm.update) anims.push(lm.update);
     marks.push({ island: i.id, x: best[0], z: best[1] });
@@ -367,7 +378,45 @@ async function main() {
     const it = { x, z, r: 3.6, npc: true, title: v.name, color: v.color || '#6b4a2f', actions: says.length > 1 ? [{ label: () => it.more ? '이야기 더 듣기' : '처음부터 다시 듣기', run: () => { n = (n + 1) % says.length; page(); SFX.play('talk'); } }] : [] };
     page();
     items.push(it); c.kid.userData.item = it; pickRoots.push(c.kid);
-    npcs.push({ c, x, z, ph: x * .7 + z });
+    it.who = { c, x, z, ph: x * .7 + z, wave: 0 }; npcs.push(it.who);
+  }
+
+  /* ── 벤치: 길가 한적한 자리에 섬마다 한두 개. 가까이 가서 앉을 수 있음 ── */
+  {
+    const wood = '#a06a3c', dark = '#6b4a2f', r2 = mulberry32(4177);
+    const geo = bake([[G.box(2.5, .16, .8), wood, [0, .7, 0]], [G.box(2.5, .62, .14), wood, [0, 1.2, -.36]], [G.box(.18, .62, .7), dark, [-1.05, .31, 0]], [G.box(.18, .62, .7), dark, [1.05, .31, 0]], [G.box(.14, .5, .14), dark, [-1.05, .9, -.36]], [G.box(.14, .5, .14), dark, [1.05, .9, -.36]]]);
+    const mat = Mat({ vertexColors: true });
+    const ok = (x, z, i) => islandAt(x, z, 2.6) === i && !SEGS.some(r => segDist(x, z, r[0], r[1]) < 2) && !BR.some(b => segDist(x, z, b.p0, b.p1) < 4)
+      && !boxes.some(b => x > b[0] - 1.7 && x < b[2] + 1.7 && z > b[1] - 1.7 && z < b[3] + 1.7) && !circles.some(c => Math.hypot(x - c[0], z - c[1]) < c[2] + 1.7)
+      && !items.some(it => Math.hypot(x - it.x, z - it.z) < 3.2) && Math.hypot(x - HOME.x, z - HOME.z - 7) > 4;
+    const addSeat = (x, z, h, y, mk) => {
+      const sh = Math.sin(h), ch = Math.cos(h), sp = { x: x + sh * .06, z: z + ch * .06, y, h, ox: x + sh * 1.3, oz: z + ch * 1.3 };
+      const it = { x: sp.ox, z: sp.oz, r: 2.1, kicker: '쉼터', title: '벤치', text: '앉아서 쉬어 가요. 가만히 있으면 수학 생각에 잠기고, 오래 앉아 있으면 꾸벅꾸벅 졸아요.', color: '#8a5a34',
+        actions: [{ label: () => (seat && seat.it === it ? '일어나기' : '앉기'), run: () => (seat && seat.it === it ? standUp() : sitDown({ ...sp, it })) }] };
+      items.push(it);
+      if (!mk) return;
+      const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.position.set(x, 0, z); m.rotation.y = h; scene.add(m);
+      m.userData.item = it; pickRoots.push(m);
+      for (const s of [-.8, 0, .8]) circles.push([x + ch * s, z - sh * s, .48]);
+      keepouts.push([x, z, 2.6]);
+    };
+    for (const q of lmSeats) addSeat(q[0], q[1], q[2], q[3], false);
+    for (const i of ISL) {
+      if (!i.open) continue;
+      const cands = [];
+      for (const [a, b] of SEGS) {
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+        for (let d = 2; d < len - 1; d += 2) for (const sd of [1, -1]) {
+          const x = a[0] + ux * d - uz * sd * 2.8, z = a[1] + uz * d + ux * sd * 2.8;
+          if (ok(x, z, i)) cands.push([x, z, Math.atan2(uz * sd, -ux * sd)]);
+        }
+      }
+      if (!cands.length) continue;
+      const first = cands[Math.floor(r2() * cands.length)]; let far = null, fd = 10;
+      for (const c of cands) { const d = Math.hypot(c[0] - first[0], c[1] - first[1]); if (d > fd) { fd = d; far = c; } }
+      addSeat(first[0], first[1], first[2], .78, true);
+      if (far && ok(far[0], far[1], i)) addSeat(far[0], far[1], far[2], .78, true);
+    }
   }
 
   /* ── 나무·덤불·풀포기·꽃·바위·도토리 ── */
@@ -537,11 +586,15 @@ async function main() {
     cur = it;
     if (it && it.focus) it.focus(true);
     if (it && started()) SFX.play(it.npc ? 'talk' : 'open');
+    if (it && it.npc && started() && !seat) { wave = 1.2; if (it.who) it.who.wave = 1.5; }      // 주민을 만나면 서로 손을 흔듦
     renderPrompt();
     if (it && it.place && started() && UI.mark('places', it.place.id)) UI.toast(it.place.name + ' 도착!' + (it.quiz ? ' 문제를 맞히면 도장을 받아요' : ''));
   }
 
   /* ── 화면 위 이름표 (3D 속 자리에 또렷한 글자를 띄움) ── */
+  /* 앉아서 가만히 있으면 머리 위로 떠오르는 생각 풍선 (수학 기호를 하나씩 떠올림) */
+  const MUSE = ['π', '∑', '√2', 'x²', '∞', '∫', 'sin θ', 'a² + b² = c²', 'y = ax + b', '1/2 + 1/3', 'n!', 'log₂ 8', '△ABC', 'f(x)', '3.14…', 'ₙCᵣ', '2ⁿ', '?', '!'];
+  const think = tag(['π'], '#fffaf0'); think.userData.cls = 'think'; think.visible = false; scene.add(think);
   const layer = $('labels'), tags = [];
   scene.traverse(o => {
     const h = o.userData.html; if (!h) return;
@@ -554,6 +607,15 @@ async function main() {
   });
   function refreshPlates() { for (const t of tags) if (t.place) { t.el.classList.toggle('todo', !UI.stamped(t.place)); t.el.classList.toggle('got', UI.stamped(t.place)); } }
   refreshPlates();
+  const thinkT = tags.find(t => t.o === think);
+  {                                                         // 생각 풍선 그림: 몽글몽글한 구름과 동그라미를 도트로 찍어서 만듦 (가장자리 무늬는 너비에 맞춰 되풀이됨)
+    const px = (n, inside) => { const c = document.createElement('canvas'); c.width = c.height = n; const q = c.getContext('2d');
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const f = inside(x + .5, y + .5), e = f || [[-1, 0], [1, 0], [0, -1], [0, 1]].some(d => inside(x + .5 + d[0], y + .5 + d[1])); if (e) { q.fillStyle = f ? '#fffaf0' : '#211d2b'; q.fillRect(x, y, 1, 1); } }
+      return 'url(' + c.toDataURL() + ')'; };
+    const puffs = [[5.5, 5.5, 4.4], [18.5, 5.5, 4.4], [5.5, 18.5, 4.4], [18.5, 18.5, 4.4], [12, 4.6, 3.9], [12, 19.4, 3.9], [4.6, 12, 3.9], [19.4, 12, 3.9]];
+    thinkT.el.style.setProperty('--cloud', px(24, (x, y) => (x > 4 && x < 20 && y > 4 && y < 20) || puffs.some(p => Math.hypot(x - p[0], y - p[1]) < p[2])));
+    thinkT.el.style.setProperty('--dot', px(5, (x, y) => Math.hypot(x - 2.5, y - 2.5) < 1.9));
+  }
   let laid = false;
   function drawTags(e) {
     const L = -PX + tx, Tp = -PX + ty, Wd = RW * PX, Hd = RH * PX, big = e > .5;
@@ -601,13 +663,15 @@ async function main() {
   }
   function travel(id) {
     const q = built[id]; if (!q) return;
-    stopRide(true); setMap(false);
+    stopRide(true); seat = null; pl.y = 0; setMap(false);
     const dx = q.entry[0] - q.p.at[0], dz = q.entry[1] - q.p.at[1];
     pl.x = q.entry[0]; pl.z = q.entry[1]; pl.heading = Math.atan2(-dx, -dz); cam.yaw = Math.atan2(dx, dz); look.set(pl.x, 1.2, pl.z);
     canvas.focus();
   }
   UI.onTravel = id => { if (!started()) UI.start(); travel(id); };
   $('mapBtn').addEventListener('click', () => { setMap(!mapOn); canvas.focus(); });
+  $('sitBtn').addEventListener('click', () => { if (started() && !mapOn) sitHere(); canvas.focus(); });
+  $('waveBtn').addEventListener('click', () => { doWave(); canvas.focus(); });
   $('mini').addEventListener('click', () => { setMap(!mapOn); canvas.focus(); });
 
   /* 작은 지도 */
@@ -638,10 +702,12 @@ async function main() {
     mg.fillStyle = '#d1493f'; mg.fillRect(x, y, 1, 1); mg.fillRect(x + Math.round(Math.sin(pl.heading) * 3), y + Math.round(Math.cos(pl.heading) * 3), 1, 1);
   }
   /* 지금 있는 섬과 다음 목표 (아직 도장을 받지 않은 가장 가까운 장소) */
-  let lastIsl = null;
+  let lastIsl = null, insideNow = false;
   function hud() {
     const i = islandAt(pl.x, pl.z);
-    $('zone').textContent = i ? i.name : '다리 위';
+    $('zone').textContent = moodNow ? moodNow.name : i ? i.name : '다리 위';
+    if (moodNow) { SFX.theme(moodNow.music); if (lastIsl !== moodNow.name && started()) { UI.banner(moodNow.name, moodNow.sub); lastIsl = moodNow.name; } }
+    else if (insideNow || i) SFX.theme(insideNow ? 'library' : i.music || i.theme);      // 섬마다, 도서관 안에서는 또 다른 배경음 (다리 위에서는 치던 곡 그대로)
     if (i && i !== lastIsl && started()) {
       const here = W.places.filter(p => UI.hasQuiz(p) && islandAt(p.at[0], p.at[1]) === i);
       UI.banner(i.name, i === HOME ? SE.name + ' · 여행이 시작되는 곳' : here.length ? '도장 ' + here.filter(p => UI.stamped(p.id)).length + ' / ' + here.length : i === HOME ? '여행이 시작되는 곳' : '곧 새 체험이 생겨요');
@@ -669,7 +735,9 @@ async function main() {
     if (k.startsWith('arrow') || k === ' ') { if (!onStage) return; e.preventDefault(); }
     keys.add(k); $('hint').classList.add('off');
     if ((k === 'e' || (k === 'enter' && onStage)) && !e.repeat) act(0);
-    if (k === ' ' && pl.y === 0 && !mapOn && !riding) { pl.vy = 8.5; SFX.play('jump'); }
+    if (k === ' ' && pl.y === 0 && !mapOn && !riding && !seat) { pl.vy = 8.5; SFX.play('jump'); }
+    if (k === 'z' && !e.repeat && !mapOn) sitHere();
+    if (k === 'x' && !e.repeat) doWave();
     if (k === 'q' && !e.repeat && !mapOn && !riding && cur && cur.place && cur.quiz) UI.quiz(cur.place.id);
     if (k === 'm' && !e.repeat) setMap(!mapOn);
     if (k === 'c' && !e.repeat && mapOn) setLinks(!linksOn);
@@ -747,6 +815,7 @@ async function main() {
       im.instanceMatrix.needsUpdate = true;
     };
   })() : null;
+  let muse = 0, museN = -1;
   let idle = 0, hold = 0, hudT = 0, miniT = 0, hopN = 0, seaT = 0, rise = 0;
   function update(dt) {
     time += dt;
@@ -758,6 +827,19 @@ async function main() {
       pl.x = w[0]; pl.z = w[1]; pl.y = Math.max(.001, q[1]); pl.vy = 0; pl.heading = q[3] + r.rot; pl.moving = 0; lean = q[4]; sit = q[5];
       if (sit > .9 && Math.random() < dt * 14) puff(pl.x, pl.y + .15, pl.z, 1, '#fff6d8', .5);
       if (r.t >= r.dur) { stopRide(false); puff(pl.x, .2, pl.z, 6, '#f3e9cf'); SFX.play('land'); lean = 0; sit = 0; }
+    } else if (seat) {                                        // 앉아 있는 중 (벤치·바닥): 걸으려 하면 일어남
+      const s = seat, go = !mapOn && started() && (target || ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].some(k => keys.has(k)));
+      if (go && s.t > .3) standUp();
+      if (doorT > 0) { seat = null; pl.y = 0; }
+      else if (s.out == null) {
+        s.t += dt; const u = Math.min(1, s.t / .32), e = u * u * (3 - 2 * u);
+        pl.x = lerp(s.sx, s.x, e); pl.z = lerp(s.sz, s.z, e); pl.y = s.y * e + Math.sin(Math.PI * u) * (s.y ? .5 : .12); s.k = e;
+        let dh = s.h - pl.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); pl.heading += dh * Math.min(1, dt * 14);
+      } else {
+        s.out += dt / .24; const e = Math.min(1, s.out);
+        pl.x = lerp(s.x, s.ox, e); pl.z = lerp(s.z, s.oz, e); pl.y = s.y * (1 - e) + Math.sin(Math.PI * e) * (s.y ? .3 : 0); s.k = 1 - e;
+        if (e >= 1) { seat = null; pl.y = 0; pl.vy = 0; renderPrompt(); }
+      }
     } else if (doorT > 0 && door) {                                  // 문 안으로 걸어 들어가는 중
       doorT -= dt; const dx = door.p.at[0] - pl.x, dz = door.p.at[1] - pl.z, d = Math.hypot(dx, dz) || 1; vx = dx / d * .42; vz = dz / d * .42;
     } else if (!mapOn && started()) {
@@ -789,21 +871,34 @@ async function main() {
       pl.moving = Math.max(0, pl.moving - dt * 8);
       if (cur && cur.npc && !mapOn) { let dh = Math.atan2(cur.x - pl.x, cur.z - pl.z) - pl.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); pl.heading += dh * Math.min(1, dt * 6); }      // 주민 앞에 서면 마주 봄
     }
-    if (!riding && (pl.vy || pl.y > 0)) { pl.vy -= 26 * dt; pl.y += pl.vy * dt; if (pl.y <= 0) { pl.y = 0; pl.vy = 0; puff(pl.x, .2, pl.z, 4, '#f3e9cf'); SFX.play('land'); } }
+    if (!riding && !seat && (pl.vy || pl.y > 0)) { pl.vy -= 26 * dt; pl.y += pl.vy * dt; if (pl.y <= 0) { pl.y = 0; pl.vy = 0; puff(pl.x, .2, pl.z, 4, '#f3e9cf'); SFX.play('land'); } }
 
     // 캐릭터: 달릴 때는 깡충깡충 뛰고, 가만히 서 있으면 도토리를 꺼내 갉아 먹음
-    const mv = pl.moving, hp = pl.phase, air = pl.y > 0 ? 1 : 0;
-    idle = mv > .05 || air ? 0 : idle + dt; hold += ((idle > 1.3 ? 1 : 0) - hold) * Math.min(1, dt * 6);
+    const sk = seat ? seat.k : 0, mv = pl.moving, hp = pl.phase, air = pl.y > 0 && !seat ? 1 : 0;
+    if (wave > 0) wave -= dt;
+    const wv = wave > 0 && !air ? 1 : 0, dangle = seat && seat.y ? 1 : 0;
+    idle = mv > .05 || air || wv ? 0 : idle + dt;
+    const doze = seat && idle > 9 ? 1 : 0;                   // 오래 앉아 있으면 꾸벅꾸벅
+    hold += ((idle > 1.3 && !seat ? 1 : 0) - hold) * Math.min(1, dt * 6);
+    const musing = seat && sk > .9 && idle > 1.2 ? 1 : 0;      // 앉아서 생각에 잠김: 턱을 괴고 위를 보며 수학 기호를 떠올림
+    muse += ((musing && !doze ? 1 : 0) - muse) * Math.min(1, dt * 6);
+    think.visible = !!musing;
+    if (musing) {
+      think.position.set(pl.x, pl.y + 4.1, pl.z);
+      const n = doze ? -2 : Math.floor((idle - 1.2) / 1.9);
+      if (n !== museN) { museN = n; thinkT.el.innerHTML = '<span class="th">' + (doze ? 'z Z z' : UI.math(MUSE[(n * 7 + Math.abs(Math.round(seat.sx * 13))) % MUSE.length])) + '</span>'; }
+    } else museN = -1;
+    if (doze && Math.random() < dt * .9) puff(pl.x + .45, pl.y + 1.9, pl.z, 1, '#e4eeff', .8);
     for (let i = 0; i < 2; i++) {
       const sx = i ? 1 : -1, sw = Math.sin(hp + .6 + i * .45);
-      C.legs[i].rotation.x = air ? lerp(-.7, -1.45, sit) : sw * .65 * mv;
-      C.arms[i].rotation.x = air ? -2.4 : lerp(-.4 - sw * .7 * mv, -1.2, hold); C.arms[i].rotation.z = -sx * .46 * hold;
-      C.eyes[i].scale.y = time % 3.7 > 3.58 ? .12 : 1.12;
+      C.legs[i].rotation.x = air ? lerp(-.7, -1.45, sit) : lerp(sw * .65 * mv, -1.4 + Math.sin(time * 2.4 + i * 3.1) * .16 * dangle, sk);
+      C.arms[i].rotation.x = air ? -2.4 : wv && i ? -2.6 : lerp(lerp(-.4 - sw * .7 * mv, -1.2, hold), -1.8, i ? 0 : muse); C.arms[i].rotation.z = wv && i ? Math.sin(time * 15) * .4 : -sx * .46 * hold + (i ? 0 : .55 * muse);
+      C.eyes[i].scale.y = doze || time % 3.7 > 3.58 ? .12 : 1.12;
     }
     C.nut.visible = hold > .6;
     C.tail.rotation.x = -.3 * mv + Math.sin(hp) * .08 * mv + Math.sin(time * 1.7) * .03; C.tail.rotation.z = C.lean + Math.sin(time * 2.2) * .05;
-    C.head.rotation.x = -.14 * mv + (Math.sin(time * 11) * .03 + .1) * hold; C.head.rotation.z = Math.sin(time * .9) * .04 * (1 - mv);
-    C.kid.position.set(pl.x, pl.y + (air ? 0 : Math.abs(Math.sin(hp / 2)) * .3 * mv), pl.z); C.kid.rotation.y = pl.heading; C.kid.rotation.x = riding ? lean : (.2 + Math.cos(hp) * .07) * mv;
+    C.head.rotation.x = -.14 * mv + (Math.sin(time * 11) * .03 + .1) * hold + doze * (.24 + Math.sin(time * 1.5) * .07) - .2 * muse; C.head.rotation.z = Math.sin(time * .9) * .04 * (1 - mv) + Math.sin(time * .8) * .1 * muse;
+    C.kid.position.set(pl.x, pl.y + (air ? 0 : Math.abs(Math.sin(hp / 2)) * .3 * mv), pl.z); C.kid.rotation.y = pl.heading; C.kid.rotation.x = riding ? lean : (.2 + Math.cos(hp) * .07) * mv - .1 * sk;
     const hn = Math.floor(hp / TAU); if (hn !== hopN) { hopN = hn; if (mv > .5 && !air) { puff(pl.x, .15, pl.z, 2, '#f3e9cf', .6); SFX.play('step'); } }
     for (const f of anims) f(time, dt);
     for (const n of npcs) {                                  // 주민: 가까이 오면 이쪽을 바라봄
@@ -812,6 +907,7 @@ async function main() {
       k.position.y = Math.abs(Math.sin(time * 1.6 + n.ph)) * .07;
       n.c.tail.rotation.z = n.c.lean + Math.sin(time * 2 + n.ph) * .06; n.c.head.rotation.z = Math.sin(time * .8 + n.ph) * .05;
       for (const eye of n.c.eyes) eye.scale.y = (time + n.ph * .37 + 40) % 4.3 > 4.15 ? .12 : 1.12;
+      if (n.wave > 0) { n.wave -= dt; n.c.arms[1].rotation.x = n.wave > 0 ? -2.6 : -.4; n.c.arms[1].rotation.z = n.wave > 0 ? Math.sin(time * 15) * .4 : 0; }
     }
     if (marker.visible) { marker.rotation.z = time * 2; marker.scale.setScalar(1 + .15 * Math.sin(time * 6)); }
     sigma.rotation.y = Math.floor(time * 2.5) * .1;        // 조형물은 한 박자씩 돎
@@ -843,14 +939,22 @@ async function main() {
     if (pendingAuto) { if (cur === pendingAuto && cur.auto) act(0); pendingAuto = null; }
     if (cur && cur.screen && !mapOn && (screenT -= dt) <= 0) { screenT = .25; const c = cur.screen.userData.c; if (pScreen.width !== c.width) { pScreen.width = c.width; pScreen.height = c.height; } psg.drawImage(c, 0, 0); }
 
-    let inside = false, watch = null;
+    let inside = false, watch = null, mood = null;
     for (const q of updaters) {
       const l = q.local(pl.x, pl.z), s = { px: l[0], pz: l[1], dist: Math.hypot(pl.x - q.p.at[0], pl.z - q.p.at[1]), focused: !!cur && cur.place === q.p };
       q.b.update(dt, s);
+      if (q.b.mood) mood = q.b.mood;
       if (s.focused && q.b.view) { const v = q.b.view, w = q.world(v[0], v[2]); watch = [w[0], v[1], w[1], v[3]]; }
       if (q.p.kind === 'library') { const here = Math.abs(l[0]) < 15 && Math.abs(l[1]) < 9; if (here) inside = true; q.lb.visible = !here || mapOn; }
     }
     if (!!watch !== watching) { watching = !!watch; renderPrompt(); }
+    insideNow = inside;
+    if (mood || moodNow) {                                    // 바닷속: 깊이에 따라 어두워지고 푸르스름해짐
+      const L = mood ? mood.light : 1;
+      hemi.color.set(mood ? '#8fd0ff' : SE.sky); hemi.groundColor.set(mood ? '#0e3a57' : SE.ground); sun.color.set(mood ? '#bfe4ff' : SE.sun);
+      hemi.intensity = 1.5 * (mood ? .3 + .7 * L : 1); sun.intensity = 2.7 * L; sea.visible = !mood; scene.background.set(mood ? '#0d3550' : '#2d6f8e');
+    }
+    moodNow = mood;
     if ((hudT -= dt) <= 0) { hudT = .25; hud(); }
     if ((miniT -= dt) <= 0) { miniT = .12; drawMini(); }
 
@@ -878,7 +982,7 @@ async function main() {
     post.uniforms.off.value.set(((Math.round(a / texel) % 4) + 4) % 4, ((Math.round(b / texel) % 4) + 4) % 4);      // 점묘 무늬도 땅에 붙어서 같이 움직이게
     canvas.style.transform = `translate(${tx.toFixed(2)}px,${ty.toFixed(2)}px)`;
     arcs.visible = e > .5 && linksOn;
-    if (falling) falling(dt, e < .5 && !inside);
+    if (falling) falling(dt, e < .5 && !inside && !moodNow);
     me.position.set(pl.x, 4.4, pl.z);
     drawTags(e);
 
@@ -906,7 +1010,7 @@ async function main() {
   update(0); draw();
   requestAnimationFrame(frame);
   /* 점검용: 콘솔에서 __world.travel('library'), __world.tick(60) 처럼 씁니다 */
-  window.__world = { pl, cam, built, items, acorns, marks, travel, setMap, click, setChar, tick(n = 30) { for (let i = 0; i < n; i++) update(1 / 30); draw(); } };
+  window.__world = { seat: () => seat, sitHere, doWave, pl, cam, built, items, acorns, marks, travel, setMap, click, setChar, tick(n = 30) { for (let i = 0; i < n; i++) update(1 / 30); draw(); } };
 
   UI.ready();
   /* 바로가기: #/place/장소id · #/book/책id */

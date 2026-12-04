@@ -2,7 +2,7 @@
    모든 건물은 문이 남쪽(+z)을 보도록 만들고, world.js 가 자리(at)·방향(rot)에 맞춰 놓습니다.
    돌려주는 값: group(모양) · size/circle/boxes/circles(부딪히는 곳) · entry(문 앞) · items(가까이 가면 뜨는 것)
                · actions(카드 단추) · update(매 순간) */
-import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat, baked, G } from './kit.js';
+import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat, baked, bake, G } from './kit.js';
 import { TEX } from './tex.js';
 import { makeCritter } from './critter.js';
 
@@ -714,4 +714,212 @@ function cycloid(p, c) {
   };
 }
 
-export const builders = { house, cabin, school, lab, observatory, workshop, library, galton, dice, interest, cycloid };
+/* ───────── 바다 구역: 부두 끝 계단으로 내려가는 바닷속 수족관 ─────────
+   부두(섬 쪽이 +z)와, 멀리 떨어진 곳에 따로 지어 둔 바닷속 공간(유리 터널 → 큰 홀)으로 이루어집니다. c.warp 로 오르내립니다.
+   체험 1 「수심과 빛」: 터널을 걸어 내려가면 10m 마다 빛이 절반 (지수함수) — mood.light 로 world.js 가 실제로 어둡게 함
+   체험 2 「물고기는 몇 마리?」: 표시해서 풀어 주고 다시 건져, 표시된 비율로 전체 수를 어림 (표본과 추정) */
+function aquarium(p, c) {
+  const g = new THREE.Group(), OZ = -260, TZ0 = OZ + 34, TZ1 = OZ + 10, HW = 15, HD = 10;
+  const DECK = '#b58449', DARK = '#6b4a2f', FRAME = '#3f7f99', GLASS = '#9fdcff';
+  const glass = o => new THREE.MeshBasicMaterial({ color: GLASS, transparent: true, opacity: .2, depthWrite: false, ...o });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  const rnd = (() => { let s = 20261204; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+
+  /* ── 부두 ── */
+  const pier = [[G.box(2.9, .3, 19), DECK, [0, -.11, 11]], [G.box(9.2, .3, 8.7), DECK, [0, -.11, -1.75]]];
+  for (let z = 2.2; z < 20.4; z += 1.3) pier.push([G.box(2.9, .31, .07), DARK, [0, -.11, z]]);
+  for (let x = -3.9; x < 4.5; x += 1.3) pier.push([G.box(.07, .31, 8.7), DARK, [x, -.11, -1.75]]);
+  for (let z = 3; z < 15; z += 3) for (const x of [-1.5, 1.5]) pier.push([G.cyl(.17, .17, 2.6, 6), DARK, [x, -.9, z]]);
+  for (const [x, z] of [[-4.5, -6], [4.5, -6], [-4.5, 2.5], [4.5, 2.5], [-4.5, -1.75], [4.5, -1.75], [0, -6]]) pier.push([G.cyl(.2, .2, 2.9, 6), DARK, [x, -.75, z]]);
+  for (const x of [-4.5, 4.5]) pier.push([G.box(.1, .1, 8.5), DARK, [x, .62, -1.75]]);
+  pier.push([G.box(3.4, .1, .1), DARK, [-2.8, .62, -6]], [G.box(3.4, .1, .1), DARK, [2.8, .62, -6]]);
+  pier.push([G.cyl(2.5, 2.7, .5, 16), '#8f8a7e', [0, .25, -3.2]], [G.cyl(1.5, 1.5, .52, 14), '#16222e', [0, .25, -3.2]]);       // 내려가는 입구
+  for (let k = 0; k < 4; k++) pier.push([G.box(1.5, .12, .34), '#5fa8c2', [0, .42 - k * .1, -2.2 - k * .36]]);
+  for (const x of [-4.5, 4.5]) pier.push([G.cyl(.09, .09, 2.6, 6), '#3a3d4a', [x, 1.9, 2.5]]);
+  g.add(baked(pier));
+  for (const x of [-4.5, 4.5]) add(new THREE.SphereGeometry(.3, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe9a8' }), x, 3.4, 2.5);
+  add(new THREE.SphereGeometry(2.45, 16, 8, 0, TAU, 0, Math.PI / 2), glass({ opacity: .3, side: THREE.DoubleSide }), 0, .5, -3.2);
+  for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + .8, m = mesh(new THREE.TorusGeometry(2.45, .07, 5, 14, Math.PI), FRAME, 0, .5, -3.2); m.rotation.y = a; g.add(m); }
+  const buoys = [[-7.5, 4.5], [7, -3], [-6.5, -9]].map(([x, z]) => { const b = baked([[G.cyl(.5, .6, .7, 10), '#d1493f', [0, 0, 0]], [G.cyl(.42, .5, .35, 10), '#f4efe2', [0, .5, 0]], [G.cyl(.05, .05, .9, 5), '#3a3d4a', [0, 1, 0]]]); b.position.set(x, -.6, z); g.add(b); return b; });
+
+  /* ── 바닷속: 모래 바닥, 유리 터널, 큰 홀 ── */
+  const bed = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), Mat({ color: '#2c7c8c' })); bed.rotation.x = -Math.PI / 2; bed.position.set(0, -3, OZ + 12); bed.receiveShadow = true; g.add(bed);
+  const room = [];
+  const TL = TZ0 + 4 - (TZ1 - 1), TC = (TZ0 + 4 + TZ1 - 1) / 2;                          // 터널 길이와 가운데
+  for (const x of [-2.3, 2.3]) room.push([G.box(.22, .3, TL), FRAME, [x, -.1, TC]]);
+  for (let z = TZ1; z <= TZ0 + 4; z += 3) room.push([G.box(4.6, .3, .2), FRAME, [0, -.1, z]]);
+  for (const [x0, x1, z] of [[-HW, HW, OZ - HD], [-HW, -2.3, OZ + HD], [2.3, HW, OZ + HD]]) room.push([G.box(x1 - x0, .3, .26), FRAME, [(x0 + x1) / 2, -.1, z]]);
+  for (const x of [-HW, HW]) room.push([G.box(.26, .3, HD * 2), FRAME, [x, -.1, OZ]]);
+  for (let x = -HW + 5; x < HW; x += 5) room.push([G.box(.16, .26, HD * 2), FRAME, [x, -.1, OZ]]);
+  for (let z = OZ - HD + 5; z < OZ + HD; z += 5) room.push([G.box(HW * 2, .26, .16), FRAME, [0, -.1, z]]);
+  for (const [x, z] of [[-HW, OZ - HD], [HW, OZ - HD], [-HW, OZ + HD], [HW, OZ + HD], [0, OZ - HD]]) room.push([G.cyl(.2, .24, 6.5, 8), FRAME, [x, .2, z]]);
+  for (const x of [-2.3, 2.3]) for (let z = TZ1; z <= TZ0 + 4; z += 6) room.push([G.cyl(.12, .12, 6, 6), FRAME, [x, -3, z]]);
+  for (const [x, z] of [[-HW, OZ - HD], [HW, OZ - HD], [-HW, OZ + HD], [HW, OZ + HD], [0, OZ - HD], [-HW, OZ], [HW, OZ]]) room.push([G.cyl(.3, .4, 3, 8), '#31566a', [x, -1.5, z]]);
+  room.push([G.cyl(2, 2.2, .5, 14), '#8f8a7e', [0, .25, TZ0 + 5.6]], [G.cyl(1.2, 1.2, .52, 12), '#f1e7c9', [0, .25, TZ0 + 5.6]]);                 // 올라가는 계단
+  for (let k = 0; k < 4; k++) room.push([G.box(1.3, .14, .36), '#e9dcb6', [0, .55 + k * .24, TZ0 + 5.2 + k * .34]]);
+  for (let d = 10; d <= 40; d += 10) room.push([G.box(4.4, .05, .22), LIME, [0, .03, TZ0 - d * .6]]);                                           // 수심 눈금 (0.6칸 = 1m)
+  /* 산호 · 다시마 · 바위 */
+  const CORAL = ['#ff7a9c', '#ff9a4d', '#c77dff', '#ffd84a', '#5fd3c4'];
+  for (let k = 0; k < 150; k++) {
+    const x = (rnd() - .5) * 96, z = OZ + 12 + (rnd() - .5) * 84, inHall = Math.abs(x) < HW + .6 && Math.abs(z - OZ) < HD + .6, inTun = Math.abs(x) < 2.9 && z > TZ1 - 1 && z < TZ0 + 7;
+    if (inTun) continue;
+    const t = rnd(), s = .6 + rnd() * .9;
+    if (t < .4) { const h = (inHall ? 1.2 : 2.5) + rnd() * (inHall ? 1.2 : 4); room.push([G.cone(.28, h, 5), rnd() < .5 ? '#2f9e6b' : '#3fbf7f', [x, -3 + h / 2, z], [rnd() * .16, rnd() * 3, rnd() * .16]]); }
+    else if (t < .78) { for (let j = 0; j < 3; j++) room.push([G.ico(.3 * s, 0), CORAL[(k + j) % 5], [x + (j - 1) * .42 * s, -3 + .25 * s + (j === 1 ? .22 : 0), z + (j % 2) * .3], [rnd(), rnd(), 0], [1, 1 + rnd() * .9, 1]]); }
+    else room.push([G.ico(.9 * s, 0), k % 2 ? '#51707c' : '#64828c', [x, -3 + .3, z], [rnd(), rnd(), rnd()], [1.3, .7, 1]]);
+  }
+  g.add(baked(room));
+  /* 유리: 바닥(아래가 비쳐 보임) · 터널 벽과 둥근 지붕 · 홀 난간 */
+  const fl = glass({ color: '#bfe9ff', opacity: .16 });
+  const t1 = add(new THREE.PlaneGeometry(4.4, TL), fl, 0, 0, TC); t1.rotation.x = -Math.PI / 2;
+  const t2 = add(new THREE.PlaneGeometry(HW * 2, HD * 2), glass({ color: '#d9f3ff', opacity: .24 }), 0, 0, OZ); t2.rotation.x = -Math.PI / 2;
+  const arch = add(new THREE.CylinderGeometry(2.3, 2.3, TL, 12, 1, true, -Math.PI / 2, Math.PI), glass({ opacity: .1, side: THREE.DoubleSide }), 0, 0, TC); arch.rotation.x = Math.PI / 2;
+  for (let z = TZ1; z <= TZ0 + 4; z += 6) { const m = mesh(new THREE.TorusGeometry(2.3, .09, 5, 14, Math.PI), FRAME, 0, 0, z); g.add(m); }
+  const rail = glass({ opacity: .14 });
+  for (const [w, d, x, z] of [[HW * 2, .08, 0, OZ - HD], [.08, HD * 2, -HW, OZ], [.08, HD * 2, HW, OZ], [HW - 2.3, .08, -(HW + 2.3) / 2, OZ + HD], [HW - 2.3, .08, (HW + 2.3) / 2, OZ + HD]]) add(new THREE.BoxGeometry(w, 1.1, d), rail, x, .55, z);
+  for (const [x, z] of [[-HW, OZ - HD], [HW, OZ - HD], [-HW, OZ + HD], [HW, OZ + HD], [0, OZ - HD]]) add(new THREE.SphereGeometry(.42, 10, 8), new THREE.MeshBasicMaterial({ color: '#cff4ff' }), x, 6.9, z);
+  [10, 20, 30, 40].forEach(d => { const t = tag([d + 'm'], '#1c5a70', .7); t.position.set(3.3, .6, TZ0 - d * .6); g.add(t); });
+
+  /* ── 바다 생물 ── */
+  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), UPY = V(0, 1, 0), p3 = V(0, 0, 0), s3 = V(1, 1, 1), col = new THREE.Color();
+  const put = (im, k, x, y, z, yaw, sc) => { q4.setFromAxisAngle(UPY, yaw); m4.compose(p3.set(x, y, z), q4, s3.set(sc, sc, sc)); im.setMatrixAt(k, m4); };
+  const fishGeo = bake([[G.ball(.3, 8, 6), '#ffffff', [0, 0, 0], [0, 0, 0], [1.5, .8, .45]], [G.cone(.26, .42, 4), '#ffffff', [-.56, 0, 0], [0, 0, -Math.PI / 2], [1, 1, .3]]]);
+  const fishMat = Mat({ vertexColors: true });
+  /* 물고기 떼: 떼마다 큰 원을 그리며 돎 */
+  const SCH = [['#ff9a3d', 0, OZ, 21, 1.6, .11], ['#ffe36a', 6, OZ + 20, 9, 2.6, -.2], ['#6fe0ff', -8, OZ + 24, 7, .8, .26], ['#ff8fb3', 0, OZ, 13.5, 5.2, -.15], ['#dfe9f2', -4, OZ + 4, 26, -1.4, .09], ['#9be37a', 10, OZ - 2, 17, 3.6, .14]];
+  const NS = 96, school = new THREE.InstancedMesh(fishGeo, fishMat, NS), FS = [];
+  for (let k = 0; k < NS; k++) { const s = k % SCH.length; FS.push([s, rnd() * .5, (rnd() - .5) * 2.6, (rnd() - .5) * 1.6, rnd() * TAU, .7 + rnd() * .5]); school.setColorAt(k, col.set(SCH[s][0])); }
+  school.frustumCulled = false; school.castShadow = true; g.add(school);
+  /* 고래와 상어: 몸 + 흔들리는 꼬리 */
+  const beast = (body, tail, tx) => { const o = new THREE.Group(), t = new THREE.Group(); o.add(baked(body)); t.position.x = tx; t.add(baked(tail)); o.add(t); g.add(o); return { o, t }; };
+  const whale = beast([
+    [G.ball(1, 18, 12), (x, y) => (y < -.3 ? '#d7e7ef' : '#3f6f93'), [0, 0, 0], [0, 0, 0], [5, 1.5, 1.55]],
+    [G.box(1.7, .14, .8), '#345d7d', [1.5, -.8, 1.5], [.5, -.5, 0]], [G.box(1.7, .14, .8), '#345d7d', [1.5, -.8, -1.5], [-.5, .5, 0]],
+    [G.cone(.4, .6, 4), '#345d7d', [-1.4, 1.5, 0], [0, 0, 0], [1.6, 1, .3]], [G.ball(.11, 6, 5), '#16222e', [3.7, .05, 1.02]], [G.ball(.11, 6, 5), '#16222e', [3.7, .05, -1.02]]
+  ], [[G.ball(1, 10, 8), '#3f6f93', [-.7, 0, 0], [0, 0, 0], [1.5, .55, .5]], [G.box(1.2, .14, 1.6), '#345d7d', [-2, 0, .85], [0, -.5, 0]], [G.box(1.2, .14, 1.6), '#345d7d', [-2, 0, -.85], [0, .5, 0]]], -4.2);
+  const sharkParts = () => beast([
+    [G.ball(1, 14, 10), (x, y) => (y < -.2 ? '#eef2f4' : '#6f7f8c'), [0, 0, 0], [0, 0, 0], [2.3, .56, .52]],
+    [G.cone(.42, .95, 4), '#5c6b77', [.2, .78, 0], [0, 0, -.4], [1, 1, .22]], [G.box(.9, .08, .5), '#5c6b77', [.5, -.3, .6], [.5, -.4, 0]], [G.box(.9, .08, .5), '#5c6b77', [.5, -.3, -.6], [-.5, .4, 0]],
+    [G.ball(.07, 6, 5), '#16222e', [1.75, .08, .3]], [G.ball(.07, 6, 5), '#16222e', [1.75, .08, -.3]]
+  ], [[G.ball(1, 8, 6), '#6f7f8c', [-.4, 0, 0], [0, 0, 0], [.7, .22, .16]], [G.box(.9, .5, .07), '#5c6b77', [-.95, .42, 0], [0, 0, -.7]], [G.box(.6, .34, .07), '#5c6b77', [-.85, -.3, 0], [0, 0, .7]]], -1.9);
+  const sharks = [sharkParts(), sharkParts()];
+  /* 해파리 · 물방울 */
+  const jelGeo = bake([[G.dome(.6, 10), '#ffffff', [0, 0, 0]], ...[0, 1, 2, 3, 4].map(k => [G.cyl(.04, .02, 1.1, 4), '#ffffff', [Math.cos(k * 1.26) * .32, -.55, Math.sin(k * 1.26) * .32]])]);
+  const jels = [[-5.5, OZ + 28, '#ff9ad1'], [5.8, OZ + 22, '#c9a2ff'], [-6.5, OZ + 16, '#9be8ff'], [6.5, OZ + 31, '#ffd0a8'], [-19, OZ + 3, '#ff9ad1'], [19.5, OZ - 4, '#c9a2ff']].map(([x, z, cl], k) => {
+    const m = add(jelGeo, new THREE.MeshBasicMaterial({ color: cl, transparent: true, opacity: .72, depthWrite: false }), x, 2, z); m.userData.k = k; return m;
+  });
+  const NB = 34, bub = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.13, 0), new THREE.MeshBasicMaterial({ color: '#d8f6ff', transparent: true, opacity: .7, depthWrite: false }), NB), BB = [];
+  for (let k = 0; k < NB; k++) BB.push([(rnd() - .5) * 50, OZ + 12 + (rnd() - .5) * 60, rnd() * 11, .6 + rnd() * .9]);
+  bub.frustumCulled = false; g.add(bub);
+
+  /* ── 체험 1: 수심과 빛 ── */
+  let depth = 0, shownD = -1;
+  const lightAt = d => Math.pow(.5, d / 10);
+  const drawLight = (q, w, h) => {
+    q.fillStyle = INK; q.fillRect(0, 0, w, h); q.textBaseline = 'top'; q.textAlign = 'left';
+    q.fillStyle = LIME; q.font = `700 24px ${FONT}`; q.fillText('수심과 빛 · 10m 마다 절반', 28, 22);
+    q.fillStyle = PAPER; q.font = `800 50px ${FONT}`; q.fillText('수심 ' + Math.round(depth) + 'm', 28, 58);
+    q.fillStyle = '#ffe36a'; q.fillText('빛 ' + (lightAt(depth) * 100).toFixed(lightAt(depth) < .1 ? 1 : 0) + '%', 28, 118);
+    const x0 = 320, x1 = w - 34, y0 = 70, y1 = h - 64, X = d => x0 + (x1 - x0) * d / 40, Y = v => y1 - (y1 - y0) * v;
+    q.strokeStyle = 'rgba(251,247,238,.3)'; q.lineWidth = 2; q.beginPath(); q.moveTo(x0, y0); q.lineTo(x0, y1); q.lineTo(x1, y1); q.stroke();
+    q.strokeStyle = '#6fd6ff'; q.lineWidth = 4; q.beginPath(); for (let d = 0; d <= 40; d++) d ? q.lineTo(X(d), Y(lightAt(d))) : q.moveTo(X(d), Y(1)); q.stroke();
+    q.font = `600 18px ${FONT}`; q.textAlign = 'center';
+    [10, 20, 30, 40].forEach((d, k) => { q.fillStyle = 'rgba(251,247,238,.62)'; q.fillText(d + 'm', X(d), y1 + 8); q.fillStyle = '#6fd6ff'; q.font = `600 19px ${FONT}`; mathText(q, '1/' + (2 << k), X(d), Y(lightAt(d)) - 26, 'center'); q.font = `600 18px ${FONT}`; });
+    q.fillStyle = '#ffe36a'; q.beginPath(); q.arc(X(depth), Y(lightAt(depth)), 8, 0, TAU); q.fill();
+    q.textAlign = 'left'; q.fillStyle = 'rgba(251,247,238,.62)'; q.fillText('한 번에 조금씩이 아니라', 28, 200); q.fillText('같은 비율로 줄어들어요', 28, 226);
+  };
+  const texL = canvasTex(640, 370, drawLight);
+
+  /* ── 체험 2: 큰 수조의 물고기 수 어림 (표시 → 다시 건지기) ── */
+  const TR = 4.2, TH = 4.2, MAXN = 200, MK = 30, SN = 40;
+  add(new THREE.CylinderGeometry(TR, TR, TH, 28, 1, true), glass({ opacity: .16, side: THREE.DoubleSide }), 0, .2 + TH / 2, OZ);
+  g.add(baked([[G.cyl(TR + .2, TR + .35, .3, 28), FRAME, [0, .15, OZ]], [G.torus(TR, .1, 28), FRAME, [0, .2 + TH, OZ], [Math.PI / 2, 0, 0]]]));
+  const tank = new THREE.InstancedMesh(fishGeo, fishMat, MAXN), TF = [];
+  tank.frustumCulled = false; g.add(tank);
+  let N = 0, marked = false, mark = new Uint8Array(MAXN), samp = new Uint8Array(MAXN), sampT = 0, lastM = -1, est = [], shownN = false;
+  const pickSome = n => { const idx = [...Array(N).keys()]; for (let k = 0; k < n; k++) { const j = k + Math.floor(Math.random() * (N - k)); [idx[k], idx[j]] = [idx[j], idx[k]]; } return idx.slice(0, n); };
+  const paint = () => { for (let k = 0; k < MAXN; k++) tank.setColorAt(k, col.set(mark[k] ? '#ff3b2f' : k % 3 ? '#c4ecfa' : '#e6f7ff')); tank.instanceColor.needsUpdate = true; };
+  function newTank() {
+    N = 130 + Math.floor(Math.random() * 61); marked = false; mark.fill(0); samp.fill(0); sampT = 0; lastM = -1; est = []; shownN = false; TF.length = 0;
+    for (let k = 0; k < N; k++) TF.push([.7 + Math.random() * (TR - 1.2), .7 + Math.random() * (TH - 1), Math.random() * TAU, (.25 + Math.random() * .4) * (Math.random() < .5 ? -1 : 1)]);
+    tank.count = N; paint();
+  }
+  const mean = () => Math.round(est.reduce((a, b) => a + b, 0) / est.length);
+  const drawTank = (q, w, h) => {
+    q.fillStyle = INK; q.fillRect(0, 0, w, h); q.textBaseline = 'top'; q.textAlign = 'left';
+    q.fillStyle = LIME; q.font = `700 24px ${FONT}`; q.fillText('물고기는 모두 몇 마리일까?', 28, 22);
+    q.font = `600 23px ${FONT}`;
+    q.fillStyle = marked ? '#ff8a7a' : 'rgba(251,247,238,.62)'; q.fillText(marked ? '① 표시해서 풀어 준 물고기  ' + MK + '마리' : '① 먼저 ' + MK + '마리에 표시해서 풀어 주세요', 28, 66);
+    q.fillStyle = lastM >= 0 ? PAPER : 'rgba(251,247,238,.62)'; q.fillText(lastM >= 0 ? '② 다시 건진 ' + SN + '마리 가운데 표시된 것  ' + lastM + '마리' : '② 그다음 ' + SN + '마리를 다시 건져요', 28, 102);
+    if (lastM > 0) {
+      q.fillStyle = '#ffe36a'; q.font = `800 40px ${FONT}`;
+      mathText(q, '전체 ≈ {' + MK + ' × ' + SN + '/' + lastM + '} = ' + Math.round(MK * SN / lastM) + '마리', 28, 190);
+    } else if (lastM === 0) { q.fillStyle = '#ffe36a'; q.font = `600 24px ${FONT}`; q.fillText('표시된 물고기가 하나도 없네요. 다시 건져 보세요.', 28, 172); }
+    q.font = `600 21px ${FONT}`; q.textBaseline = 'top';
+    if (est.length) { q.fillStyle = PAPER; q.fillText('어림한 값: ' + est.slice(-5).join(', ') + (est.length > 1 ? '  (평균 ' + mean() + ')' : ''), 28, 252); }
+    q.fillStyle = shownN ? LIME : 'rgba(251,247,238,.62)';
+    q.fillText(shownN ? '실제로는 ' + N + '마리! 평균과 얼마나 가까운가요?' : '건질 때마다 값이 달라져요. 여러 번 건져 평균을 내 보세요.', 28, h - 50);
+  };
+  newTank();
+  const texT = canvasTex(640, 370, drawTank);
+  g.add(signBoard(5.4, 3.12, texT, 9.2, 3.3, OZ - HD + 1.2));
+  g.add(signBoard(4.6, 2.66, texL, 5.6, 3.1, TZ0 - 10, -.5));
+  const quizAct = { label: () => (UI.stamped(p.id) ? '문제 다시 풀기' : '도장 문제 풀기'), key: 'Q', cls: 'stamp', run: () => UI.quiz(p.id) };
+  const tunnelCard = { place: p, quiz: UI.hasQuiz(p), screen: texL, kicker: '지수함수', title: '수심과 빛', color: '#1c7ed6', text: '10m 내려갈 때마다 빛이 절반으로 줄어요. 터널을 따라 걸으며 주위가 어두워지는 것을 느껴 보세요.', chips: ['10m 마다 1/2', '지수함수'], actions: UI.hasQuiz(p) ? [quizAct] : [] };
+  const MOOD = { name: p.name, sub: '유리 터널을 따라 내려가 보세요', music: 'aqua', light: 1 };
+  const api = {
+    group: g, pick: false, keep: 6, entry: [0, .7], radius: 4.4, labelAt: [0, 5.2, -3.2], mood: null,
+    circles: [[0, -3.2, 2.5], [0, OZ, TR + .45], [0, TZ0 + 5.8, 2.1], [9.2, OZ - HD + 1.1, 1.3], [5.6, TZ0 - 10, .5]],
+    walks: [[0, .4, 0, 21.2, 1.3], [-4.2, -1.75, 4.2, -1.75, 3.95], [0, TZ0 + 3.6, 0, TZ1 - .5, 1.95], [-HW + .5, OZ, HW - .5, OZ, HD - .5]],
+    keepouts: [[0, 19, 4], [0, 23, 4]],
+    actions: [{ label: '수족관으로 내려가기', run: () => c.warp(0, TZ0 + 2.2, Math.PI, 'door') }],
+    items: [
+      { x: 0, z: TZ0 + 4.4, r: 2.4, kicker: '바닷속 수족관', title: '올라가는 계단', color: '#1c7ed6', text: '계단을 오르면 부두로 돌아가요.', actions: [{ label: '부두로 올라가기', run: () => c.warp(0, 1.2, 0, 'exit') }] },
+      ...[TZ0 - 3, TZ0 - 10.5, TZ0 - 18].map(z => ({ ...tunnelCard, x: 0, z, r: 4.4 })),
+      { x: 0, z: OZ, r: 9.8, screen: texT, kicker: '표본과 추정', title: '큰 수조', color: '#1c7ed6', text: '다 세지 않고도 전체 수를 알 수 있을까요? 표시한 물고기가 다시 건진 것 가운데 몇 마리인지 보고 어림해 보세요.', chips: ['표본', '비례식'],
+        actions: [
+          { label: () => (marked ? SN + '마리 다시 건지기' : MK + '마리에 표시하기'), run: () => {
+            if (!marked) { for (const k of pickSome(MK)) mark[k] = 1; marked = true; paint(); }
+            else { samp.fill(0); const s = pickSome(SN); lastM = 0; for (const k of s) { samp[k] = 1; lastM += mark[k]; } sampT = 2.6; if (lastM) est.push(Math.round(MK * SN / lastM)); }
+            redraw(texT, drawTank);
+          } },
+          { label: () => (shownN ? '새 수조로 다시 하기' : '실제 수 확인하기'), run: () => {
+            if (shownN) newTank(); else if (est.length < 3) { UI.toast('세 번 이상 건져 어림해 본 뒤에 확인해요'); return; } else shownN = true;
+            redraw(texT, drawTank);
+          } },
+          ...(UI.hasQuiz(p) ? [quizAct] : [])
+        ] }
+    ],
+    update(dt, s) {
+      const t = performance.now() / 1000;
+      if (s.pz > OZ + 70) { api.mood = null; if (s.dist < 60) buoys.forEach((b, k) => { b.position.y = -.62 + Math.sin(t * 1.3 + k * 2) * .09; b.rotation.z = Math.sin(t * .9 + k) * .08; }); return; }
+      depth = Math.min(40, Math.max(0, (TZ0 - s.pz) / .6));
+      MOOD.light = .4 + .6 * Math.sqrt(lightAt(depth)); MOOD.sub = depth >= 40 ? '수심 40m · 큰 홀' : '유리 터널을 따라 내려가 보세요'; api.mood = MOOD;
+      if (Math.round(depth) !== shownD) { shownD = Math.round(depth); redraw(texL, drawLight); }
+      FS.forEach(([si, lag, ox, oy, ph, sc], k) => {
+        const S = SCH[si], a = t * S[5] + lag * Math.sign(S[5]) + si, r = S[3] + ox + Math.sin(t * .7 + ph) * .4, dir = Math.sign(S[5]);
+        put(school, k, S[1] + Math.cos(a) * r, S[4] + oy + Math.sin(t * 1.1 + ph) * .25, S[2] + Math.sin(a) * r * .8, Math.atan2(-Math.cos(a) * .8 * dir, -Math.sin(a) * dir) + Math.sin(t * 6 + ph) * .12, sc);
+      });
+      school.instanceMatrix.needsUpdate = true;
+      const wa = t * .09, wx = Math.cos(wa) * 27, wz = Math.sin(wa) * 16.5;
+      whale.o.position.set(wx, 4.6 + Math.sin(t * .31) * .9, OZ + wz); whale.o.rotation.y = Math.atan2(-Math.cos(wa) * 16.5, -Math.sin(wa) * 27); whale.o.rotation.z = Math.sin(t * .31 + 1.2) * .06; whale.t.rotation.z = Math.sin(t * 1.5) * .28;
+      sharks.forEach((sh, k) => {
+        const dir = k ? -1 : 1, a = t * .21 * dir + k * 2.4, r = k ? 23 : 18.5;
+        sh.o.position.set(Math.cos(a) * r, k ? -1.1 : 1.9, OZ + 2 + Math.sin(a) * r * .72); sh.o.rotation.y = Math.atan2(-Math.cos(a) * .72 * dir, -Math.sin(a) * dir) + Math.sin(t * 3.4 + k) * .1; sh.t.rotation.y = Math.sin(t * 3.4 + k + 1) * .42;
+      });
+      for (const j of jels) { const k = j.userData.k, u = (t * .22 + k * .37) % 1; j.position.y = .6 + k % 3 + Math.sin(t * .6 + k) * .9; j.scale.set(1 + Math.sin(u * TAU) * .12, 1 - Math.sin(u * TAU) * .14, 1 + Math.sin(u * TAU) * .12); }
+      BB.forEach((b, k) => { b[2] += dt * b[3]; if (b[2] > 9) b[2] = -3; m4.makeTranslation(b[0] + Math.sin(t * 1.4 + k) * .2, b[2], b[1]); bub.setMatrixAt(k, m4); });
+      bub.instanceMatrix.needsUpdate = true;
+      if (sampT > 0) { sampT -= dt; if (sampT <= 0) samp.fill(0); }
+      for (let k = 0; k < N; k++) {
+        const f = TF[k], a = f[2] + t * f[3], up = samp[k] && sampT > 0 ? Math.min(1, (2.6 - sampT) * 3, sampT * 3) : 0;
+        put(tank, k, Math.cos(a) * f[0], .2 + f[1] + up * (TH + .9 - f[1] + (k % 5) * .16), OZ + Math.sin(a) * f[0], Math.atan2(-Math.cos(a) * Math.sign(f[3]), -Math.sin(a) * Math.sign(f[3])), .6 + up * .25);
+      }
+      tank.instanceMatrix.needsUpdate = true;
+    }
+  };
+  api.update(0, { px: 0, pz: OZ, dist: 999 }); api.mood = null; depth = 0;      // 바다 생물을 처음부터 제자리(바닷속)에 둠
+  return api;
+}
+
+export const builders = { house, cabin, school, lab, observatory, workshop, library, galton, dice, interest, cycloid, aquarium };

@@ -27,7 +27,7 @@ function bigtree(i) {
   const blobs = [[3.6, 0, 7.6, 0], [2.6, 2.7, 6.3, .8], [2.5, -2.6, 6.5, -.6], [2.4, .4, 6.2, 2.6], [2.3, -.6, 6.4, -2.6], [2.2, .3, 10, -.3], [1.9, 2, 8.8, -1.6], [1.9, -2, 8.9, 1.5]];
   blobs.forEach(([r, x, y, z], k) => g.add(mesh(new THREE.IcosahedronGeometry(r, 1), Mat({ color: cols[k % cols.length], map: TEX.leaf }), x, y, z)));
   g.add(B(3, .18, .8, '#a06a3c', 0, .75, 3.4), B(3, .7, .14, '#a06a3c', 0, .95, 3), B(.2, .75, .7, '#6b4a2f', -1.3, 0, 3.4), B(.2, .75, .7, '#6b4a2f', 1.3, 0, 3.4));
-  return { group: g, r: 2.2, keep: 2.3, boxes: [[-1.6, 2.9, 1.6, 3.9]] };
+  return { group: g, r: 2.2, keep: 2.3, boxes: [[-1.6, 2.9, 1.6, 3.9]], seats: [[0, 3.4, 0, .93]] };      // seats: 앉을 수 있는 자리 [x, z, 보는 방향, 높이]
 }
 
 /* 관람차 (확률과 통계 섬) */

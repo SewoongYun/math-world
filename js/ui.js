@@ -189,6 +189,14 @@
   /* 문으로 들어가기: 문 소리와 함께 화면이 동그랗게 조여들며 어두워진 뒤 작품이 열림 */
   const iris = $('iris');
   let entering = false;
+  /* 화면이 동그랗게 닫혔다가 다시 열림 — 닫힌 동안 cb 를 부름 (계단을 오르내릴 때) */
+  UI.fade = (cb, snd) => {
+    if (entering || viewerOpen) return;
+    if (reduce) { cb(); return; }
+    entering = true; SFX.play(snd || 'door');
+    iris.hidden = false; iris.classList.remove('shut'); void iris.offsetWidth; iris.classList.add('shut');
+    setTimeout(() => { cb(); iris.classList.remove('shut'); setTimeout(() => { iris.hidden = true; entering = false; }, 620); }, 600);
+  };
   function enterWith(title, url, id) {
     if (entering || viewerOpen || openingBusy) return;
     load(title, UI.url(url));

@@ -75,6 +75,12 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; background: var(--
 .wl.plate b { display: block; font: 700 12px/1.3 var(--px); }
 .wl.book { white-space: normal; width: 74px; padding: 2px 3px 3px; background: var(--paper); color: var(--ink); text-shadow: none; border-top: 5px solid var(--c); line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
 .wl.tag { padding: 1px 7px 2px; color: #fff; border: 2px solid var(--ink); text-align: center; box-shadow: 2px 2px 0 rgba(33, 29, 43, .4); text-shadow: 1px 1px 0 rgba(33, 29, 43, .55); }
+.wl.tag.think { padding: 0; margin-left: -20px; background: none; border: 24px solid transparent; border-image: var(--cloud) 8 fill / 24px / 0 round; image-rendering: pixelated; box-shadow: none; color: var(--ink); text-shadow: none; font: 700 16px/1.2 var(--px), Georgia, serif; }
+.wl.tag.think::before, .wl.tag.think::after { content: ""; position: absolute; background: var(--dot) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.wl.tag.think::before { left: calc(50% + 8px); top: calc(100% + 21px); width: 15px; height: 15px; }
+.wl.tag.think::after { left: calc(50% + 24px); top: calc(100% + 37px); width: 9px; height: 9px; }
+.wl.tag.think .th { display: inline-block; margin: -11px -9px -9px; min-width: 22px; animation: think 1.9s steps(8) both; }
+@keyframes think { 0% { opacity: 0; transform: scale(.4); } 14% { opacity: 1; transform: scale(1.12); } 22%, 84% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
 
 /* ── 왼쪽 위: 상태창 ── */
 .hud { position: fixed; z-index: 5; pointer-events: none; }
@@ -373,6 +379,7 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
   </div>
   <canvas id="mini" width="128" height="100" title="작은 지도 — 누르면 큰 지도"></canvas>
   <button class="btn sm" id="soundBtn" type="button" aria-pressed="true">♪ 소리 켬</button>
+  <div class="hud-btns"><button class="btn sm" id="sitBtn" type="button"><kbd>Z</kbd>앉기</button><button class="btn sm" id="waveBtn" type="button"><kbd>X</kbd>인사</button></div>
 </div>
 
 <section class="prompt frame" id="prompt" aria-live="polite">
@@ -394,6 +401,7 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
   <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 땅을 눌러 걷기</div>
   <div><kbd>Space</kbd> 깡충 · 드래그로 둘러보기 · 휠로 확대</div>
   <div><kbd>E</kbd> 열기 · <kbd>Q</kbd> 도장 문제 · <kbd>M</kbd> 지도</div>
+  <div><kbd>Z</kbd> 앉기 · <kbd>X</kbd> 인사</div>
 </div>
 
 <div class="map-note frame dark" id="mapNote" hidden><span>가고 싶은 곳을 누르면 그 앞으로 갑니다</span><button class="btn sm" id="linkBtn" type="button" aria-pressed="false"><kbd>C</kbd>이어진 개념 보기</button></div>
