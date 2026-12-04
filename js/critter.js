@@ -33,6 +33,7 @@ export const FOLK = {
   penguin: { fur: '#2e3a52', dark: '#f08a3c', cream: '#ffffff', tip: '#2e3a52', back: '#232c40', inner: '#232c40', nose: '#f08a3c', ear: null, tail: 'stub', face: [.2, .5], ring: 0, beak: '#f08a3c', paw: '#2e3a52', scarf: '#d1493f', props: ['bobble'] },
   beaver:  { fur: '#8e5d36', dark: '#553722', cream: '#dcbb8c', tip: '#8e5d36', back: '#734a2a', inner: '#553722', nose: '#3a2418', ear: 'round', tail: 'paddle', face: [.6, .86], ring: 0, teeth: true, props: ['hardhat', 'hammer'] }
 };
+FOLK.sledder = { ...FOLK.penguin, scarf: '#2f6fe0', props: ['goggles'] };      // 미끄럼 펭귄 (사이클로이드 미끄럼틀에서 같이 타는 친구)
 
 const sm = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 const P = V(0, 0, 0), D = V(0, 0, 0), C = new THREE.Color();
@@ -155,7 +156,15 @@ export function makeCritter(id) {
       const b = surf(V(0, .13, 1).normalize(), 1); head.add(mesh(new THREE.BoxGeometry(.2, .045, .045), ink, b.x, b.y, b.z + .1));
     }
     else if (pr === 'hardhat') hatG.add(S(.56, '#f2c21a', 0, 0, 0, 1.06, .66, 1.06), Cyl(.66, .66, .07, '#f2c21a', 0, -.06, .1, 16), B(.12, .1, .7, '#d9a90f', 0, .3, 0));
-    else if (pr === 'bobble') hatG.add(Cyl(.5, .53, .2, '#f4efe2', 0, -.1, 0, 14), S(.5, '#d1493f', 0, .08, 0, 1, .8, 1), S(.15, '#f4efe2', 0, .52, 0));
+    else if (pr === 'goggles') {                                                                   // 이마에 올린 물안경
+      const band = mesh(new THREE.TorusGeometry(.61, .05, 6, 28), '#2f6fe0', 0, .24, 0); band.rotation.x = Math.PI / 2; head.add(band);
+      for (const sx of [-1, 1]) {
+        const d = V(sx * .3, .4, .87).normalize(), q = surf(d, 1.03);
+        const lens = mesh(new THREE.CylinderGeometry(.15, .15, .1, 14), '#8fd3f4', q.x, q.y, q.z); lens.quaternion.setFromUnitVectors(V(0, 1, 0), d); head.add(lens);
+        const rim = mesh(new THREE.TorusGeometry(.15, .035, 6, 16), '#f2b632'); rim.position.copy(q).addScaledVector(d, .05); rim.quaternion.setFromUnitVectors(V(0, 0, 1), d); head.add(rim);
+      }
+    }
+    else if (pr === 'bobble')hatG.add(Cyl(.5, .53, .2, '#f4efe2', 0, -.1, 0, 14), S(.5, '#d1493f', 0, .08, 0, 1, .8, 1), S(.15, '#f4efe2', 0, .52, 0));
     else if (pr === 'cane') arms[1].add(Cyl(.045, .045, 1.2, '#6b4a2f', 0, -1.2, .1, 6), S(.085, '#6b4a2f', 0, 0, .1));
     else if (pr === 'book') arms[0].add(B(.36, .44, .1, '#b8432f', 0, -.74, .14), B(.3, .38, .11, '#f4efe2', .02, -.71, .14));
     else if (pr === 'dice') arms[0].add(RB(.3, .3, .3, '#ffffff', 0, -.74, .16, .05), S(.04, ink, 0, -.59, .31), S(.04, ink, -.08, -.51, .31), S(.04, ink, .08, -.67, .31));

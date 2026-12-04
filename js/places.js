@@ -4,6 +4,7 @@
                · actions(카드 단추) · update(매 순간) */
 import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat, baked, G } from './kit.js';
 import { TEX } from './tex.js';
+import { makeCritter } from './critter.js';
 
 const UI = window.UI, W = window.WORLD;
 const WOOD = '#9a6238', CREAM = '#fff1d6', PAPER = '#fffaf0', LIME = '#c8f54a';
@@ -491,7 +492,8 @@ function interest(p) {
    굴러가는 바퀴의 한 점이 그리는 곡선을 뒤집어 놓은 미끄럼틀과, 같은 두 점을 잇는 곧은 미끄럼틀.
    마찰이 없다고 보고 실제 중력(9.8)으로 셈합니다. 1칸 = 1m, 높이 6m.
    돌려주는 값의 view 가 있는 동안 world.js 는 대화창을 접고 그 자리를 비춥니다.
-   캐릭터를 태울 때는 c.ride({ dur, at(t) → [x, y, z, 보는 방향, 기울기, 앉은 정도], end(끊김) }) 을 부릅니다. */
+   캐릭터를 태울 때는 c.ride({ dur, at(t) → [x, y, z, 보는 방향, 기울기, 앉은 정도], end(끊김) }) 을 부릅니다.
+   옆에 선 주민(p.rival)이 다른 길로 함께 출발해서, 두 길을 동시에 견줘 볼 수 있습니다. */
 function cycloid(p, c) {
   const g = new THREE.Group();
   const R = 3, GR = 9.8, H0 = .35, TOP = H0 + 2 * R, X0 = -4.7, LX = Math.PI * R, X1 = X0 + LX, ZC = 1.15, ZS = -1.15, WD = 1.3;
@@ -550,9 +552,21 @@ function cycloid(p, c) {
   const la = tag(['사이클로이드'], '#b07d0c', .7); la.position.set(X0 + 4.3, .2, ZC + 1.7); g.add(la);
   const lb = tag(['곧은 길'], '#2d5fa8', .7); lb.position.set(X0 + 6.2, 4, ZS - .3); g.add(lb);
 
+  /* 같이 타는 주민: 평소엔 모래 자리 옆에 서 있다가, 내가 타면 다른 길로 함께 출발 */
+  const RV = Object.assign({ name: '미끄럼 펭귄', kind: 'sledder' }, p.rival), RX = X1 + 4.5, RZ = 0, RH = Math.atan2(-RX, 4.6 - RZ);
+  const jo = (n, x, y) => n + ((n.charCodeAt(n.length - 1) - 0xAC00) % 28 ? x : y), ga = n => jo(n, '이', '가');      // 받침에 따라 '이/가', '은/는'
+  const rc = makeCritter(RV.kind), rg = new THREE.Group(); rc.kid.rotation.y = RH; rg.position.set(RX, 0, RZ); rg.add(rc.kid); g.add(rg);
+  const rName = tag([RV.name], '#3a2a22'); rName.position.y = 3.9; rg.add(rName);
+  const said = [tag(['내가 먼저 도착!'], '#e8593c'), tag(['곡선이 더 빠르구나!'], '#2d5fa8')];
+  said.forEach(t => { t.position.y = 4.8; t.visible = false; rg.add(t); });
+  const poseRival = (x, y, z, h, lean, legs, arms) => {
+    rg.position.set(x, y, z); rc.kid.rotation.y = h; rc.kid.rotation.x = lean;
+    rc.legs.forEach((l, k) => { l.rotation.x = typeof legs === 'number' ? legs : legs[k]; }); rc.arms.forEach(a => { a.rotation.x = arms; });
+  };
+
   /* 안내판: 두 길의 기록 */
-  let mode = null, bt = 0, wait = 0, lane = 0, lt = 0, shown = 0, exp = 0, note = '';
-  const rec = [null, null], HINT = '타 보거나 공을 굴려 시간을 재 보세요';
+  let mode = null, bt = 0, wait = 0, lt = 0, shown = 0, exp = 0, note = '', duel = null, rv = null, pair = null, sayT = 0, time = 0;
+  const rec = [null, null], HINT = '직접 타면 ' + RV.name + '도 다른 길로 같이 내려와요';
   const drawSign = (q, w, h) => {
     q.fillStyle = INK; q.fillRect(0, 0, w, h); q.textBaseline = 'top'; q.textAlign = 'left';
     q.fillStyle = LIME; q.font = `700 24px ${FONT}`; q.fillText('가장 빨리 내려오는 길은?', 28, 22);
@@ -565,8 +579,8 @@ function cycloid(p, c) {
     q.stroke();
     q.fillStyle = 'rgba(251,247,238,.62)'; q.font = `600 18px ${FONT}`; q.textAlign = 'center'; q.fillText('높이 6m · 마찰 없음', gx + gw / 2, gy + gh + 12); q.textAlign = 'left';
     [['사이클로이드', '#f0c040', TC], ['곧은 길', '#8fb6ee', TS]].forEach(([name, col, T], i) => {
-      const y = 62 + i * 88, live = (mode === 'ride' && lane === i) || mode === 'race', v = live ? Math.min(lt, T) : rec[i];
-      q.fillStyle = col; q.font = `600 22px ${FONT}`; q.fillText(name, 28, y);
+      const y = 62 + i * 88, live = mode === 'race' || mode === 'duel', v = live ? Math.min(lt, T) : rec[i];
+      q.fillStyle = col; q.font = `600 22px ${FONT}`; q.fillText(name + (pair ? ' · ' + pair[i] : ''), 28, y);
       q.fillStyle = PAPER; q.font = `800 44px ${FONT}`; q.fillText(v == null ? '–' : v.toFixed(2) + '초', 28, y + 24);
       q.fillStyle = 'rgba(251,247,238,.16)'; q.fillRect(200, y + 44, 170, 12);
       if (v != null) { q.fillStyle = col; q.fillRect(200, y + 44, 170 * Math.min(1, v / 2.2), 12); }
@@ -584,38 +598,57 @@ function cycloid(p, c) {
     if (who) UI.toast((i ? '곧은 길 ' : '사이클로이드 ') + rec[i].toFixed(2) + '초!' + (gap() ? ' ' + gap() : ''));
   };
 
-  /* 타기: 훌쩍 뛰어올라 → 앉아서 → 미끄러져 내려와 → 모래 자리에서 멈춤 */
+  /* 타기: 훌쩍 뛰어올라 → 앉아서 → 미끄러져 내려와 → 모래 자리에서 멈춤.
+     (sx, sz) 에서 뛰어올라 i 번 길(0 사이클로이드, 1 곧은 길)을 타는 길잡이. 나와 주민이 함께 씀 */
   let px = 0, pz = 5;
-  const TA = .75, TB = .5, TD = .7, FAR = 2.75;
-  function ride(i) {
-    if (mode) return;
-    const z = i ? ZS : ZC, T = i ? TS : TC, sx = px, sz = pz, tx = X0 - .7, h0 = Math.atan2(tx - sx, z - sz), path = i ? onLine : t => onCyc(t), sE = Math.sin(path(T)[2]);
+  const TA = .75, TB = .5, TD = .7, FAR = 2.75, WB = 1.1, LANE = ['사이클로이드', '곧은 길'];
+  function track(i, sx, sz) {
+    const z = i ? ZS : ZC, T = i ? TS : TC, tx = X0 - .7, h0 = Math.atan2(tx - sx, z - sz), path = i ? onLine : t => onCyc(t), sE = Math.sin(path(T)[2]);
     const dh = Math.atan2(Math.sin(Math.PI / 2 - h0), Math.cos(Math.PI / 2 - h0));
-    const ok = c.ride && c.ride({
-      dur: TA + TB + T + TD,
+    return {
+      T, z, dur: TA + TB + T + TD,
       at(t) {
         if (t < TA) { const u = t / TA, e = u * u * (3 - 2 * u); return [lerp(sx, tx, e), TOP * e + 2.4 * Math.sin(Math.PI * u), lerp(sz, z, e), h0, 0, 0]; }
         t -= TA;
         if (t < TB) { const u = t / TB, e = u * u * (3 - 2 * u); return [lerp(tx, X0 + .5, e), TOP, z, h0 + dh * Math.min(1, u * 2.5), .2 * e, e]; }
         t -= TB;
-        if (t < T) {
-          const q = path(t), s = Math.sin(q[2]);
-          if (lt === 0 && window.SFX) window.SFX.play('slide');
-          lt = t; redraw(tex, drawSign);
-          return [q[0] + s * .5, q[1], z, Math.PI / 2, -.35 + .55 * s, 1];
-        }
-        if (lt < T) { lt = T; finish(i, true); redraw(tex, drawSign); }
+        if (t < T) { const q = path(t), s = Math.sin(q[2]); return [q[0] + s * .5, q[1], z, Math.PI / 2, -.35 + .55 * s, 1]; }
         const u = Math.min(1, (t - T) / TD), e = 1 - (1 - u) * (1 - u);
         return [X1 + sE * .5 * (1 - e) + FAR * e, H0 * (1 - Math.min(1, Math.max(0, (u - .45) / .3))), z, Math.PI / 2, (-.35 + .55 * sE) * (1 - u), 1 - u];
-      },
-      end(cut) { mode = null; lt = 0; if (cut) { note = ''; } redraw(tex, drawSign); }
+      }
+    };
+  }
+  /* 내가 i 번 길을 타면 주민은 다른 길로 같은 순간에 출발. 시계는 둘이 함께 씀 */
+  function ride(i) {
+    if (mode || rv) return;
+    const me = track(i, px, pz);
+    const ok = c.ride && c.ride({
+      dur: me.dur, at: me.at,
+      end(cut) {
+        if (!duel) return;
+        duel.on = false;
+        if (cut) { duel = null; rv = null; mode = null; lt = 0; note = ''; pair = null; said.forEach(t => { t.visible = false; }); poseRival(RX, 0, RZ, RH, 0, 0, -.4); redraw(tex, drawSign); }
+      }
     });
     if (!ok) return;
-    mode = 'ride'; lane = i; lt = 0; note = (i ? '곧은 길' : '사이클로이드') + ' 출발!'; redraw(tex, drawSign);
+    duel = { me: i, ct: 0, on: true, got: [0, 0], slid: 0 };
+    rv = { tr: track(1 - i, RX, RZ), t: 0 };
+    pair = i ? [RV.name, '나'] : ['나', RV.name];
+    mode = 'duel'; lt = 0; shown = 0; sayT = 0; said.forEach(t => { t.visible = false; });
+    note = '나는 ' + LANE[i] + ', ' + jo(RV.name, '은', '는') + ' ' + LANE[1 - i] + '!';
+    redraw(tex, drawSign);
+  }
+  /* k 번 길에 누가 닿았을 때 */
+  function arrive(k) {
+    rec[k] = k ? TS : TC;
+    const d = (TS - TC).toFixed(2), mine = k === duel.me, first = !duel.got[1 - k];
+    if (mine) UI.toast(LANE[k] + ' ' + rec[k].toFixed(2) + '초! ' + (first ? RV.name + '보다 ' + d + '초 먼저 도착했어요' : ga(RV.name) + ' ' + d + '초 먼저 도착했어요'));
+    else { said.forEach(t => { t.visible = false; }); said[first ? 0 : 1].visible = true; sayT = 2.8; }
+    note = first ? (mine ? '내가 먼저 도착!' : ga(RV.name) + ' 먼저 도착!') + ' 다른 길은 아직…' : gap();
   }
   function rollBalls() {
-    if (mode) return;
-    bt = 0; lt = 0; shown = 0; wait = 0;
+    if (mode || rv) return;
+    bt = 0; lt = 0; shown = 0; wait = 0; pair = null;
     if (exp === 0) { mode = 'race'; note = '공 경주! 곡선 대 직선'; rest(); }
     else { mode = 'same'; note = '출발 높이가 서로 다른 공 세 개'; }
     redraw(tex, drawSign);
@@ -623,15 +656,43 @@ function cycloid(p, c) {
   const VIEW = [.3, 2.7, 0, 17.5], TH = [0, 1.15, 2.05];                                                          // 등시성 실험: 공 세 개의 출발 각
   return {
     get view() { return mode ? VIEW : null; },                                        // 타거나 공을 굴리는 동안에는 미끄럼틀 전체를 비춤: [x, y, z, 보여 줄 너비]
-    group: g, screen: tex, boxes: [[TX - .3, -2.1, X1 + 1.2, 2.1], [TX - 1.5, -.6, TX, .6], [-.5, -4.6, 5.3, -4]], entry: [0, 4.6], spots: [[0, 4.2, 6.4], [7.7, 1.4, 5.5], [-6.2, 3.3, 5.8]], labelAt: [X0 - 1, TOP + 3.6, 0], keep: 8,
+    group: g, screen: tex, boxes: [[TX - .3, -2.1, X1 + 1.2, 2.1], [TX - 1.5, -.6, TX, .6], [-.5, -4.6, 5.3, -4]], circles: [[RX, RZ, .7]], entry: [0, 4.6], spots: [[0, 4.2, 6.4], [7.7, 1.4, 5.5], [-6.2, 3.3, 5.8]], labelAt: [X0 - 1, TOP + 3.6, 0], keep: 11,
     actions: [
       { label: '사이클로이드 타기', run: () => ride(0) },
       { label: '곧은 길 타기', run: () => ride(1) },
       { label: () => (exp ? '공 실험: 높이가 달라도?' : '공 경주: 곡선 대 직선'), run: rollBalls }
     ],
     update(dt, s) {
-      px = s.px; pz = s.pz;
+      px = s.px; pz = s.pz; time += dt;
       flag.rotation.y = Math.sin(performance.now() / 260) * .22;
+
+      /* 같이 타는 주민: 타는 중 → 제자리로 걸어 돌아옴 → 서서 나를 바라봄 */
+      if (rv) {
+        rv.t += dt;
+        if (rv.t < rv.tr.dur) { const q = rv.tr.at(rv.t), up = q[1] > .001; poseRival(q[0], q[1], q[2], q[3], q[4], up ? lerp(-.7, -1.45, q[5]) : 0, up ? -2.4 : -.4); }
+        else {
+          const u = Math.min(1, (rv.t - rv.tr.dur) / WB), x0 = X1 + FAR, z0 = rv.tr.z, sw = Math.sin(u * Math.PI * 6) * .65 * (1 - u);
+          poseRival(lerp(x0, RX, u), Math.abs(Math.sin(u * Math.PI * 3)) * .3 * (1 - u), lerp(z0, RZ, u), Math.atan2(RX - x0, RZ - z0), .15 * (1 - u), [sw, -sw], -.4);
+          if (u >= 1) rv = null;
+        }
+      } else {
+        const near = Math.hypot(px - RX, pz - RZ) < 10;
+        let dh = (near ? Math.atan2(px - RX, pz - RZ) : RH) - rc.kid.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+        rc.kid.rotation.y += dh * Math.min(1, dt * 5); rg.position.y = Math.abs(Math.sin(time * 1.6)) * .07;
+      }
+      rc.tail.rotation.z = Math.sin(time * 2) * .06; rc.head.rotation.z = Math.sin(time * .8) * .05;
+      for (const eye of rc.eyes) eye.scale.y = (time + 40) % 4.3 > 4.15 ? .12 : 1.12;
+      if (sayT > 0 && (sayT -= dt) <= 0) said.forEach(t => { t.visible = false; });
+
+      if (duel) {                                                                      // 함께 타는 시계: 둘 다 같은 순간에 미끄러지기 시작
+        duel.ct += dt; const t = duel.ct - TA - TB;
+        if (t >= 0 && !duel.slid) { duel.slid = 1; if (window.SFX) window.SFX.play('slide'); }
+        lt = Math.max(0, t);
+        [TC, TS].forEach((T, k) => { if (t >= T && !duel.got[k]) { arrive(k); duel.got[k] = 1; redraw(tex, drawSign); } });
+        if (!duel.on && t >= TS + TD) { duel = null; mode = null; note = gap(); redraw(tex, drawSign); }
+        else if (duel.ct - shown > .05) { shown = duel.ct; redraw(tex, drawSign); }
+        return;
+      }
       if (wait > 0 && !mode) { wait -= dt; if (wait <= 0) rest(); }
       if (mode !== 'race' && mode !== 'same') return;
       bt += dt;
