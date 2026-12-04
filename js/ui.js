@@ -382,7 +382,7 @@
   function teachShow() {
     const list = picked(), lost = G.stranded(list), name = id => (W.islands.find(i => i.id === id) || {}).name || id;
     $('teachWarn').textContent = lost.length ? '! ' + lost.map(name).join(', ') + ' — 가는 길에 있는 섬이 닫혀 있어서 건너갈 수 없어요.' : '';
-    $('teachUrl').value = G.link(list); $('teachLine').value = G.line(list);
+    const s = $('teachSeason').value; $('teachUrl').value = G.link(list, s); $('teachLine').value = G.line(list, s);
   }
   function teachOpen() {
     teachOn = true; teachEl.hidden = false; teachEl.setAttribute('aria-hidden', 'false'); UI.panel(false);
@@ -399,10 +399,13 @@
     $('teachLock').hidden = true; $('teachBody').hidden = false;
     $('teachFrom').textContent = { link: '지금은 주소에 적힌 설정으로 열려 있어요.', device: '지금은 이 기기에 저장한 설정으로 열려 있어요.', default: '지금은 처음 설정(data/world.js) 그대로예요.' }[G.from];
     $('teachList').innerHTML = W.islands.map((i, k) => `<li><label><input type="checkbox" value="${esc(i.id)}" ${G.open.includes(i.id) ? 'checked' : ''} ${k ? '' : 'disabled'}> <b>${esc(i.name)}</b></label></li>`).join('');
+    const sn = { spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' };
+    $('teachSeason').innerHTML = '<option value="auto">날짜에 맞춰 (오늘은 ' + sn[G.today] + ')</option>' + Object.keys(sn).map(k => '<option value="' + k + '">늘 ' + sn[k] + '</option>').join('');
+    $('teachSeason').value = G.seasonPick;
     teachShow(); $('teachList').querySelector('input:not(:disabled)').focus();
   });
-  $('teachList').addEventListener('change', teachShow);
-  $('teachApply').addEventListener('click', () => { G.save(picked()); location.href = location.pathname; });
+  $('teachList').addEventListener('change', teachShow); $('teachSeason').addEventListener('change', teachShow);
+  $('teachApply').addEventListener('click', () => { G.save(picked(), $('teachSeason').value); location.href = location.pathname; });
   $('teachDefault').addEventListener('click', () => { G.clear(); location.href = location.pathname; });
   const copy = (id, msg) => { const el = $(id); el.select(); const done = () => UI.toast(msg); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(el.value).then(done, () => { document.execCommand('copy'); done(); }); else { document.execCommand('copy'); done(); } };
   $('teachLink').addEventListener('click', () => copy('teachUrl', '학생용 주소를 복사했어요.'));

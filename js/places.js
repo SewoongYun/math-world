@@ -2,7 +2,7 @@
    모든 건물은 문이 남쪽(+z)을 보도록 만들고, world.js 가 자리(at)·방향(rot)에 맞춰 놓습니다.
    돌려주는 값: group(모양) · size/circle/boxes/circles(부딪히는 곳) · entry(문 앞) · items(가까이 가면 뜨는 것)
                · actions(카드 단추) · update(매 순간) */
-import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat } from './kit.js';
+import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat, baked, G } from './kit.js';
 import { TEX } from './tex.js';
 
 const UI = window.UI, W = window.WORLD;
@@ -487,4 +487,170 @@ function interest(p) {
   };
 }
 
-export const builders = { house, cabin, school, lab, observatory, workshop, library, galton, dice, interest };
+/* ───────── 체험물: 사이클로이드 미끄럼틀 (가장 빨리 내려오는 길) ─────────
+   굴러가는 바퀴의 한 점이 그리는 곡선을 뒤집어 놓은 미끄럼틀과, 같은 두 점을 잇는 곧은 미끄럼틀.
+   마찰이 없다고 보고 실제 중력(9.8)으로 셈합니다. 1칸 = 1m, 높이 6m.
+   돌려주는 값의 view 가 있는 동안 world.js 는 대화창을 접고 그 자리를 비춥니다.
+   캐릭터를 태울 때는 c.ride({ dur, at(t) → [x, y, z, 보는 방향, 기울기, 앉은 정도], end(끊김) }) 을 부릅니다. */
+function cycloid(p, c) {
+  const g = new THREE.Group();
+  const R = 3, GR = 9.8, H0 = .35, TOP = H0 + 2 * R, X0 = -4.7, LX = Math.PI * R, X1 = X0 + LX, ZC = 1.15, ZS = -1.15, WD = 1.3;
+  const OM = Math.sqrt(GR / R), TC = Math.PI / OM, LEN = Math.hypot(LX, 2 * R), SIN = 2 * R / LEN, TS = LEN / Math.sqrt(GR * R), AL = Math.asin(SIN);
+  const YEL = '#f2b632', BLU = '#3f7fe0', steel = p.color || '#1971c2', hot = '#e8593c';
+  const cyc = th => [X0 + R * (th - Math.sin(th)), TOP - R * (1 - Math.cos(th))];
+  /* t초 뒤의 자리 [x, y, 내리막 각]. 사이클로이드 위에서는 각 θ 가 시간에 비례해서 늘어남(꼭대기 출발). 중간(θ₀)에서 놓아도 도착 시간은 같음 */
+  const onCyc = (t, th0 = 0) => { const th = 2 * Math.acos(Math.cos(th0 / 2) * Math.cos(OM * Math.min(Math.max(t, 0), TC) / 2)), q = cyc(th); return [q[0], q[1], (Math.PI - th) / 2]; };
+  const onLine = t => { const s = Math.min(1, .5 * GR * SIN * t * t / LEN); return [X0 + LX * s, TOP - 2 * R * s, AL]; };
+
+  /* 미끄럼틀 두 줄 (바닥 + 양옆 턱) */
+  const parts = [];
+  const chute = (pts, z, col, rail) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[i + 1], len = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax), nx = -Math.sin(a), ny = Math.cos(a), mx = (ax + bx) / 2, my = (ay + by) / 2;
+      parts.push([G.box(len + .06, .14, WD), col, [mx - nx * .07, my - ny * .07, z], [0, 0, a]]);
+      for (const s of [-1, 1]) parts.push([G.box(len + .06, .42, .1), rail, [mx + nx * .12, my + ny * .12, z + s * WD / 2], [0, 0, a]]);
+    }
+  };
+  const cp = []; for (let i = 0; i <= 26; i++) cp.push(cyc(Math.PI * i / 26));
+  chute([...cp, [X1 + 1.3, H0]], ZC, YEL, '#d9861a');
+  chute([[X0, TOP], [X1, H0], [X1 + 1.3, H0]], ZS, BLU, '#2d5fa8');
+  g.add(baked(parts));
+  for (const s of [.32, .62]) g.add(Cyl(.08, .08, TOP - 2 * R * s - .12, steel, X0 + LX * s, 0, ZS, 6));
+  for (const th of [1.25, 1.95]) { const q = cyc(th); g.add(Cyl(.08, .08, q[1] - .2, steel, q[0] - .2, 0, ZC, 6)); }
+  g.add(B(1.3, H0 - .14, .2, steel, X1 + .65, 0, ZC), B(1.3, H0 - .14, .2, steel, X1 + .65, 0, ZS));
+  g.add(B(2.8, .1, 4.2, '#ecdcae', X1 + 2.5, 0, 0));                                    // 내려서는 모래 자리
+
+  /* 출발 탑: 트러스로 짠 뼈대, 발판, 사다리, 깃발 */
+  const TX = X0 - 2.1;
+  g.add(B(2.1, .2, 4, WOOD, X0 - 1.05, TOP - .2, 0));
+  for (const [x, z] of [[TX, -2], [TX, 2], [X0, -2], [X0, 2]]) g.add(beam(V(x, 0, z), V(x, TOP + 1.15, z), .1, steel));
+  g.add(beam(V(X0, 0, 0), V(X0, TOP + 1.15, 0), .08, steel));
+  for (const z of [-2, 2]) {
+    g.add(beam(V(TX, TOP + 1.1, z), V(X0, TOP + 1.1, z), .06, steel));
+    for (let k = 0; k < 2; k++) {
+      const y0 = k * (TOP - .2) / 2, y1 = (k + 1) * (TOP - .2) / 2;
+      g.add(k ? beam(V(TX, y0, z), V(X0, y1, z), .06, hot) : beam(V(X0, y0, z), V(TX, y1, z), .06, hot), beam(V(TX, y1, z), V(X0, y1, z), .06, steel));
+    }
+  }
+  g.add(beam(V(TX, TOP + 1.1, -2), V(TX, TOP + 1.1, -.6), .06, steel), beam(V(TX, TOP + 1.1, .6), V(TX, TOP + 1.1, 2), .06, steel));
+  for (const z of [-.45, .45]) g.add(beam(V(TX - 1.3, 0, z), V(TX, TOP + .9, z), .06, WOOD));
+  for (let k = 1; k <= 9; k++) { const u = k / 10.4; g.add(B(.08, .08, .9, WOOD, TX - 1.3 * (1 - u), (TOP + .9) * u, 0)); }
+  g.add(beam(V(TX, TOP + 1.15, -2), V(TX, TOP + 2.7, -2), .05, INK));
+  const flag = B(1, .55, .06, hot, TX + .55, TOP + 2.05, -2); g.add(flag);
+
+  /* 굴리는 공 */
+  const BR = .34, ballG = new THREE.SphereGeometry(BR, 12, 9);
+  const balls = ['#d1493f', '#fffaf0', '#7bd389', '#9b6bd6'].map(col => { const m = mesh(ballG, col, 0, 0, 0); g.add(m); return m; });
+  const put = (m, q, z) => { m.visible = true; m.position.set(q[0] + Math.sin(q[2]) * BR, q[1] + Math.cos(q[2]) * BR, z); };
+  const roll = (m, x, z) => { m.visible = true; m.position.set(x, H0 + BR, z); };
+  const rest = () => { put(balls[0], onCyc(0), ZC); put(balls[1], onLine(0), ZS); balls[2].visible = balls[3].visible = false; };
+  rest();
+  const out = (t, T, far) => { const u = Math.min(1, Math.max(0, (t - T) / .45)); return X1 + far * (1 - (1 - u) * (1 - u)); };   // 바닥에 닿은 뒤 평평한 곳에서 멈춤
+
+  const la = tag(['사이클로이드'], '#b07d0c', .7); la.position.set(X0 + 4.3, .2, ZC + 1.7); g.add(la);
+  const lb = tag(['곧은 길'], '#2d5fa8', .7); lb.position.set(X0 + 6.2, 4, ZS - .3); g.add(lb);
+
+  /* 안내판: 두 길의 기록 */
+  let mode = null, bt = 0, wait = 0, lane = 0, lt = 0, shown = 0, exp = 0, note = '';
+  const rec = [null, null], HINT = '타 보거나 공을 굴려 시간을 재 보세요';
+  const drawSign = (q, w, h) => {
+    q.fillStyle = INK; q.fillRect(0, 0, w, h); q.textBaseline = 'top'; q.textAlign = 'left';
+    q.fillStyle = LIME; q.font = `700 24px ${FONT}`; q.fillText('가장 빨리 내려오는 길은?', 28, 22);
+    const gx = 404, gy = 70, gw = 204, gh = gw * 2 / Math.PI;                         // 두 길의 옆모습 (가로 πr : 세로 2r)
+    q.strokeStyle = 'rgba(251,247,238,.3)'; q.lineWidth = 2; q.beginPath(); q.moveTo(gx, gy); q.lineTo(gx, gy + gh); q.lineTo(gx + gw, gy + gh); q.stroke();
+    q.lineWidth = 4; q.lineCap = q.lineJoin = 'round';
+    q.strokeStyle = '#8fb6ee'; q.beginPath(); q.moveTo(gx, gy); q.lineTo(gx + gw, gy + gh); q.stroke();
+    q.strokeStyle = '#f0c040'; q.beginPath();
+    for (let i = 0; i <= 40; i++) { const th = Math.PI * i / 40, x = gx + gw * (th - Math.sin(th)) / Math.PI, y = gy + gh * (1 - Math.cos(th)) / 2; i ? q.lineTo(x, y) : q.moveTo(x, y); }
+    q.stroke();
+    q.fillStyle = 'rgba(251,247,238,.62)'; q.font = `600 18px ${FONT}`; q.textAlign = 'center'; q.fillText('높이 6m · 마찰 없음', gx + gw / 2, gy + gh + 12); q.textAlign = 'left';
+    [['사이클로이드', '#f0c040', TC], ['곧은 길', '#8fb6ee', TS]].forEach(([name, col, T], i) => {
+      const y = 62 + i * 88, live = (mode === 'ride' && lane === i) || mode === 'race', v = live ? Math.min(lt, T) : rec[i];
+      q.fillStyle = col; q.font = `600 22px ${FONT}`; q.fillText(name, 28, y);
+      q.fillStyle = PAPER; q.font = `800 44px ${FONT}`; q.fillText(v == null ? '–' : v.toFixed(2) + '초', 28, y + 24);
+      q.fillStyle = 'rgba(251,247,238,.16)'; q.fillRect(200, y + 44, 170, 12);
+      if (v != null) { q.fillStyle = col; q.fillRect(200, y + 44, 170 * Math.min(1, v / 2.2), 12); }
+    });
+    q.fillStyle = LIME; q.font = `600 22px ${FONT}`; q.fillText(note || HINT, 28, 250);
+    q.fillStyle = PAPER; q.font = `600 22px ${FONT}`; q.fillText('x = r(θ − sin θ),  y = r(1 − cos θ)', 28, 292);
+    q.fillStyle = 'rgba(251,247,238,.62)'; q.font = `600 18px ${FONT}`; q.fillText('굴러가는 바퀴 위의 한 점이 그리는 곡선', 28, 326);
+  };
+  const tex = canvasTex(640, 370, drawSign);
+  g.add(signBoard(5.4, 3.12, tex, 2.4, 4.1, -4.2));
+  const gap = () => (rec[0] != null && rec[1] != null ? '곡선이 ' + (TS - TC).toFixed(2) + '초(' + Math.round((1 - TC / TS) * 100) + '%) 더 빨라요' : '');
+  const finish = (i, who) => {
+    rec[i] = i ? TS : TC;
+    note = gap() || (i ? '이번엔 사이클로이드로 내려와 보세요' : '이번엔 곧은 길로 내려와 보세요');
+    if (who) UI.toast((i ? '곧은 길 ' : '사이클로이드 ') + rec[i].toFixed(2) + '초!' + (gap() ? ' ' + gap() : ''));
+  };
+
+  /* 타기: 훌쩍 뛰어올라 → 앉아서 → 미끄러져 내려와 → 모래 자리에서 멈춤 */
+  let px = 0, pz = 5;
+  const TA = .75, TB = .5, TD = .7, FAR = 2.75;
+  function ride(i) {
+    if (mode) return;
+    const z = i ? ZS : ZC, T = i ? TS : TC, sx = px, sz = pz, tx = X0 - .7, h0 = Math.atan2(tx - sx, z - sz), path = i ? onLine : t => onCyc(t), sE = Math.sin(path(T)[2]);
+    const dh = Math.atan2(Math.sin(Math.PI / 2 - h0), Math.cos(Math.PI / 2 - h0));
+    const ok = c.ride && c.ride({
+      dur: TA + TB + T + TD,
+      at(t) {
+        if (t < TA) { const u = t / TA, e = u * u * (3 - 2 * u); return [lerp(sx, tx, e), TOP * e + 2.4 * Math.sin(Math.PI * u), lerp(sz, z, e), h0, 0, 0]; }
+        t -= TA;
+        if (t < TB) { const u = t / TB, e = u * u * (3 - 2 * u); return [lerp(tx, X0 + .5, e), TOP, z, h0 + dh * Math.min(1, u * 2.5), .2 * e, e]; }
+        t -= TB;
+        if (t < T) {
+          const q = path(t), s = Math.sin(q[2]);
+          if (lt === 0 && window.SFX) window.SFX.play('slide');
+          lt = t; redraw(tex, drawSign);
+          return [q[0] + s * .5, q[1], z, Math.PI / 2, -.35 + .55 * s, 1];
+        }
+        if (lt < T) { lt = T; finish(i, true); redraw(tex, drawSign); }
+        const u = Math.min(1, (t - T) / TD), e = 1 - (1 - u) * (1 - u);
+        return [X1 + sE * .5 * (1 - e) + FAR * e, H0 * (1 - Math.min(1, Math.max(0, (u - .45) / .3))), z, Math.PI / 2, (-.35 + .55 * sE) * (1 - u), 1 - u];
+      },
+      end(cut) { mode = null; lt = 0; if (cut) { note = ''; } redraw(tex, drawSign); }
+    });
+    if (!ok) return;
+    mode = 'ride'; lane = i; lt = 0; note = (i ? '곧은 길' : '사이클로이드') + ' 출발!'; redraw(tex, drawSign);
+  }
+  function rollBalls() {
+    if (mode) return;
+    bt = 0; lt = 0; shown = 0; wait = 0;
+    if (exp === 0) { mode = 'race'; note = '공 경주! 곡선 대 직선'; rest(); }
+    else { mode = 'same'; note = '출발 높이가 서로 다른 공 세 개'; }
+    redraw(tex, drawSign);
+  }
+  const VIEW = [.3, 2.7, 0, 17.5], TH = [0, 1.15, 2.05];                                                          // 등시성 실험: 공 세 개의 출발 각
+  return {
+    get view() { return mode ? VIEW : null; },                                        // 타거나 공을 굴리는 동안에는 미끄럼틀 전체를 비춤: [x, y, z, 보여 줄 너비]
+    group: g, screen: tex, boxes: [[TX - .3, -2.1, X1 + 1.2, 2.1], [TX - 1.5, -.6, TX, .6], [-.5, -4.6, 5.3, -4]], entry: [0, 4.6], spots: [[0, 4.2, 6.4], [7.7, 1.4, 5.5], [-6.2, 3.3, 5.8]], labelAt: [X0 - 1, TOP + 3.6, 0], keep: 8,
+    actions: [
+      { label: '사이클로이드 타기', run: () => ride(0) },
+      { label: '곧은 길 타기', run: () => ride(1) },
+      { label: () => (exp ? '공 실험: 높이가 달라도?' : '공 경주: 곡선 대 직선'), run: rollBalls }
+    ],
+    update(dt, s) {
+      px = s.px; pz = s.pz;
+      flag.rotation.y = Math.sin(performance.now() / 260) * .22;
+      if (wait > 0 && !mode) { wait -= dt; if (wait <= 0) rest(); }
+      if (mode !== 'race' && mode !== 'same') return;
+      bt += dt;
+      if (mode === 'race') {
+        lt = bt;
+        bt < TC ? put(balls[0], onCyc(bt), ZC) : roll(balls[0], out(bt, TC, 1.05), ZC);
+        bt < TS ? put(balls[1], onLine(bt), ZS) : roll(balls[1], out(bt, TS, 1.05), ZS);
+        if (bt >= TC && rec[0] == null) rec[0] = TC;
+        if (bt >= TS + .5) { mode = null; exp = 1; wait = 1.6; finish(0); finish(1); note = gap(); redraw(tex, drawSign); return; }
+        if (bt - shown > .05) { shown = bt; redraw(tex, drawSign); }
+      } else {
+        const t = bt - .8;                                                            // 잠깐 세워 두었다가 한꺼번에 놓음
+        balls[1].visible = false;
+        TH.forEach((th, k) => { const m = balls[k ? k + 1 : 0]; t < TC ? put(m, onCyc(t, th), ZC) : roll(m, out(t, TC, 1.1 - k * .5), ZC); });
+        if (t >= TC && shown < 1) { shown = 1; note = '출발 높이가 달라도 ' + TC.toFixed(2) + '초에 함께 도착!'; redraw(tex, drawSign); }
+        if (t >= TC + 1.2) { mode = null; exp = 0; wait = 1.6; redraw(tex, drawSign); }
+      }
+    }
+  };
+}
+
+export const builders = { house, cabin, school, lab, observatory, workshop, library, galton, dice, interest, cycloid };

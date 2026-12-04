@@ -11,15 +11,27 @@ const W = window.WORLD, UI = window.UI, SFX = window.SFX || { play() {} }, $ = i
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 main().catch(err => { console.error(err); UI.failed = true; UI.no3d(); });
 
-/* 섬마다 다른 풍경 (data/world.js 의 섬에 theme 으로 고름) */
+/* 섬마다 다른 개성 (data/world.js 의 섬에 theme 으로 고름): 꽃 색 · 바늘잎나무 비율 · 꽃이 피는 정도 · 색을 살짝 비트는 정도 [색상, 채도, 밝기] */
 const THEMES = {
-  plaza:    { grass: '#86b85a', trees: ['#3f8f45', '#4c9d4a', '#f2a7c0'], pine: '#2f7a4a', pines: .2, bush: '#5aa650', flowers: ['#ff7a9c', '#ffd84a', '#ffffff'], tuft: '#5d9a48' },
-  autumn:   { grass: '#a9b65a', trees: ['#d9742c', '#c9482c', '#e9a832'], pine: '#5f7a3a', pines: .1, bush: '#c9853a', flowers: ['#f2b632', '#e8593c'], tuft: '#8a9a44' },
-  carnival: { grass: '#78b86a', trees: ['#3a9a5a', '#55b06a', '#2f8a56'], pine: '#2f7a4a', pines: .15, bush: '#4fae6a', flowers: ['#ff5c8a', '#4aa8ff', '#ffd84a', '#b26bff'], tuft: '#4f9a52' },
-  harvest:  { grass: '#a3b854', trees: ['#5f9a3f', '#7aa844', '#4f8a3a'], pine: '#3f7a40', pines: .2, bush: '#8fb04a', flowers: ['#ffd84a', '#ff9d3c'], tuft: '#b8a23c' },
-  snow:     { grass: '#e3ecf2', trees: ['#3d8f6a'], pine: '#2f7a5c', pines: 1, bush: '#cfdde8', flowers: ['#bfe3ff'], tuft: '#b9cad8' },
-  steel:    { grass: '#8fa66c', trees: ['#4f9450', '#3f8448'], pine: '#2f7a4a', pines: .3, bush: '#6fa05a', flowers: ['#ffd84a'], tuft: '#6a8a52' }
+  plaza:    { pines: .2,  flowers: ['#ff7a9c', '#ffd84a', '#ffffff'], shift: [0, 0, 0] },
+  autumn:   { pines: .1,  flowers: ['#f2b632', '#e8593c'], shift: [-.025, .02, .01] },
+  carnival: { pines: .15, flowers: ['#ff5c8a', '#4aa8ff', '#ffd84a', '#b26bff'], shift: [.03, .06, 0], bloom: 1.5 },
+  harvest:  { pines: .2,  flowers: ['#ffd84a', '#ff9d3c'], shift: [-.04, 0, .02] },
+  snow:     { pines: .6,  flowers: ['#bfe3ff', '#ffffff'], shift: [.05, -.08, .03] },
+  steel:    { pines: .3,  flowers: ['#ffd84a'], shift: [.02, -.12, -.02] }
 };
+/* 계절 옷: 풀빛 · 나무 색 · 꽃이 피는 정도 · 햇빛 · 흩날리는 것 (모든 섬이 같은 계절을 입음) */
+const SEASONS = {
+  spring: { name: '봄',   grass: '#93c965', trees: ['#62ae58', '#f6aac6', '#fbd0de', '#74bd60'], pine: '#3b8a52', bush: '#6fb85c', tuft: '#69a84f', bloom: 1.8, pines: 0,  sun: '#ffe9cc', sky: '#eaf2ff', ground: '#86a070', fall: ['#ffc2d6', '#ffe1ea', '#ffffff'] },
+  summer: { name: '여름', grass: '#72b050', trees: ['#2f8a45', '#3c9a4c', '#27793f'],            pine: '#236b40', bush: '#3f9a4a', tuft: '#4c8f41', bloom: 1,   pines: 0,  sun: '#ffeec2', sky: '#e6f0ff', ground: '#7f946a', fall: null },
+  autumn: { name: '가을', grass: '#b7b45c', trees: ['#d9742c', '#c9482c', '#e9a832', '#b85a2a'], pine: '#5f7a3a', bush: '#c9853a', tuft: '#9c9a46', bloom: .5,  pines: 0,  sun: '#ffd9a0', sky: '#f2ecdf', ground: '#94896a', fall: ['#e9a832', '#d9742c', '#c9482c'] },
+  winter: { name: '겨울', grass: '#e6eef4', trees: ['#f4f8fb', '#dfe9f1', '#cbdbe6'],            pine: '#2f7a5c', bush: '#d7e3ed', tuft: '#bccddb', bloom: .25, pines: .3, sun: '#f3f5ff', sky: '#eef3ff', ground: '#a9b6c4', fall: ['#ffffff', '#e4f0ff'], flowers: ['#bfe3ff', '#ffffff'] }
+};
+function themeFor(name, S) {
+  const I = THEMES[name] || THEMES.plaza;
+  const tw = c => { const k = new THREE.Color(c), hsl = k.getHSL({}); return '#' + (hsl.l > .8 ? k : k.offsetHSL(I.shift[0], I.shift[1], I.shift[2])).getHexString(); };   // 눈처럼 흰 색은 그대로
+  return { grass: tw(S.grass), trees: S.trees.map(tw), pine: tw(S.pine), pines: Math.min(1, I.pines + S.pines), bush: tw(S.bush), tuft: tw(S.tuft), flowers: S.flowers || I.flowers, bloom: S.bloom * (I.bloom || 1) };
+}
 
 async function main() {
   const sample = '수학 섬 여행 0123456789 도장 문제 다람이';
@@ -70,8 +82,10 @@ async function main() {
   }
   function draw() { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
 
-  scene.add(new THREE.HemisphereLight('#e6eeff', '#7f946a', 1.5));
-  const sun = new THREE.DirectionalLight('#ffe7c2', 2.7);
+  /* 계절: 날짜에 따라 (교사용 창에서 바꿀 수 있음, gate.js) */
+  const SN = SEASONS[window.GATE && window.GATE.season] ? window.GATE.season : 'summer', SE = SEASONS[SN];
+  scene.add(new THREE.HemisphereLight(SE.sky, SE.ground, 1.5));
+  const sun = new THREE.DirectionalLight(SE.sun, 2.7);
   sun.castShadow = true; sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 260; sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
   scene.add(sun, sun.target);
@@ -105,7 +119,7 @@ async function main() {
   /* ── 섬: 구불구불한 물가, 풀밭 → 흙턱 → 모래밭 → 얕은 바다 ── */
   const hazy = c => '#' + new THREE.Color(c).lerp(new THREE.Color('#93a0ab'), .62).getHexString();      // 닫힌 섬은 안개 낀 듯 흐릿하게
   const dimT = T => ({ ...T, grass: hazy(T.grass), trees: T.trees.map(hazy), pine: hazy(T.pine), bush: hazy(T.bush), tuft: hazy(T.tuft), flowers: T.flowers.map(hazy) });
-  const ISL = W.islands.map(i => { const T = THEMES[i.theme] || THEMES.plaza, open = i.open !== false; return { ...i, open, x: i.at[0], z: i.at[1], T: open ? T : dimT(T) }; });
+  const ISL = W.islands.map(i => { const T = themeFor(i.theme, SE), open = i.open !== false; return { ...i, open, x: i.at[0], z: i.at[1], T: open ? T : dimT(T) }; });
   const HOME = ISL[0], isl = id => ISL.find(i => i.id === id);
   const islandAt = (x, z, margin = 0) => ISL.find(i => Math.hypot(x - i.x, z - i.z) < i.r - margin);
   const BR = (W.bridges || []).map(([a, b, style]) => {
@@ -219,11 +233,15 @@ async function main() {
 
   /* ── 장소 ── */
   const items = [...gates], updaters = [], pickRoots = [], built = {}, barrels = [], crates = [], pots = [];
+  let watching = false;                                     // 체험물이 "지금은 여기를 봐 주세요" 하는 동안 (공 경주 등): 대화창을 잠깐 접음
+  let riding = null;                                        // 체험물이 캐릭터를 태우고 있는 동안 (미끄럼틀): { dur, at(t), end(), t, world, rot }
+  const startRide = (spec, world, rot) => { if (riding || mapOn) return false; riding = { ...spec, t: 0, world, rot }; target = null; marker.visible = false; renderPrompt(); return true; };
+  const stopRide = cut => { const r = riding; if (!r) return; riding = null; pl.y = 0; pl.vy = 0; if (r.end) r.end(!!cut); renderPrompt(); };
   for (const p of W.places) {
     const a = (p.rot || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
     const world = (lx, lz) => [p.at[0] + lx * cs + lz * sn, p.at[1] - lx * sn + lz * cs];
     const local = (x, z) => { const dx = x - p.at[0], dz = z - p.at[1]; return [dx * cs - dz * sn, dx * sn + dz * cs]; };
-    const b = (builders[p.kind] || builders.house)(p, { rnd, world, free: (x, z) => free(x, z, 1) });
+    const b = (builders[p.kind] || builders.house)(p, { rnd, world, free: (x, z) => free(x, z, 1), ride: spec => startRide(spec, world, a) });
     b.group.position.set(p.at[0], 0, p.at[1]); b.group.rotation.y = a; scene.add(b.group);
 
     const addBox = (x1, z1, x2, z2) => { const A = world(x1, z1), C = world(x2, z2); boxes.push([Math.min(A[0], C[0]), Math.min(A[1], C[1]), Math.max(A[0], C[0]), Math.max(A[1], C[1])]); };
@@ -261,7 +279,7 @@ async function main() {
     if (b.labelAt) { const w = world(b.labelAt[0], b.labelAt[2]); lb.position.set(w[0], b.labelAt[1], w[1]); } else lb.position.set(p.at[0], b.labelY || 8, p.at[1]);
     lb.userData.pri = true; lb.userData.place = quiz ? p.id : null;
     scene.add(lb);
-    built[p.id] = { p, b, entry, local, card: placeItems[0], lb };
+    built[p.id] = { p, b, entry, local, world, card: placeItems[0], lb };
     if (b.update) updaters.push(built[p.id]);
   }
   /* 길이 닿지 않은 장소에는 다리 끝에서 문 앞까지 곧은 길을 놓음 */
@@ -313,7 +331,7 @@ async function main() {
   /* ── 섬마다 큰 상징물: 장소·길과 겹치지 않는 가장 한적한 자리에 세움 ── */
   const anims = [], marks = [];
   for (const i of ISL) {
-    const make = i.landmark === false ? null : landmarks[i.landmark || LANDMARK_OF[i.theme]]; if (!make) continue;
+    const make = i.landmark === false ? null : landmarks[i.landmark || (i.theme === 'snow' && SN !== 'winter' ? 'clocktower' : LANDMARK_OF[i.theme])]; if (!make) continue;      // 눈사람은 겨울에만
     const lm = make(i); let best = null, bs = -1;
     for (const f of [.5, .62, .74, .82, .88]) for (let k = 0; k < 28; k++) {
       const a = k / 28 * TAU + .1, x = i.x + Math.cos(a) * i.r * f, z = i.z + Math.sin(a) * i.r * f;
@@ -339,7 +357,7 @@ async function main() {
     let [x, z] = v.at, ok = clear(x, z);
     for (let r = 1.5; !ok && r < 9; r += 1.5) for (let k = 0; k < 10 && !ok; k++) { const a = k / 10 * TAU, nx = v.at[0] + Math.cos(a) * r, nz = v.at[1] + Math.sin(a) * r; if (clear(nx, nz)) { x = nx; z = nz; ok = true; } }
     if (!ok) continue;
-    const c = makeCritter(CRITTERS[v.kind] ? v.kind : 'rabbit'); c.kid.position.set(x, 0, z); c.nut.visible = false; scene.add(c.kid);
+    const c = makeCritter(v.kind); c.kid.position.set(x, 0, z); c.nut.visible = false; scene.add(c.kid);
     for (const arm of c.arms) arm.rotation.x = -.4;
     const t = tag([v.name], '#3a2a22'); t.position.set(x, 4.3, z); scene.add(t);
     circles.push([x, z, .75]); keepouts.push([x, z, 2.6]);
@@ -367,7 +385,7 @@ async function main() {
       }
       for (let n = 0, tries = 0; n < i.r * i.r / 70 && tries < 600; tries++) { const [x, z] = spot(); if (free(x, z, .2)) { bushes.push([x, z, .5 + rnd() * .6, T.bush]); n++; } }
       for (let n = 0, tries = 0; n < i.r * i.r / 7 && tries < 3000; tries++) { const [x, z] = spot(.4); if (free(x, z, -1.4)) { tufts.push([x, z, .7 + rnd() * .8, T.tuft]); n++; } }
-      for (let n = 0, tries = 0; n < i.r * i.r / 30 && tries < 900; tries++) {
+      for (let n = 0, tries = 0; n < i.r * i.r / 30 * T.bloom && tries < 900; tries++) {
         const [x, z] = spot(1); if (!free(x, z, -1)) continue;
         const c = T.flowers[Math.floor(rnd() * T.flowers.length)], s = .8 + rnd() * .5, ry = rnd() * TAU; stems.push([x, z, s, '#4f8f3f', 0, ry]); heads.push([x, z, s, c, 0, ry]); n++;
       }
@@ -492,7 +510,7 @@ async function main() {
   const promptEl = $('prompt'), pScreen = $('pScreen'), psg = pScreen.getContext('2d');
   function renderPrompt() {
     const it = cur;
-    if (!it || mapOn) { promptEl.classList.remove('on'); return; }
+    if (!it || mapOn || riding || watching) { promptEl.classList.remove('on'); return; }
     promptEl.style.setProperty('--pc', it.color || '#b8432f');
     $('pKicker').textContent = it.kicker || ''; $('pTitle').textContent = it.title; $('pText').innerHTML = UI.math(it.text || '') + (it.npc ? (it.more ? '<i class="pMore">▼</i>' : '<i class="pEnd">끝</i>') : '');
     const chips = $('pChips'); chips.replaceChildren(...(it.chips || []).map(c => Object.assign(document.createElement('li'), { textContent: c })));
@@ -513,7 +531,7 @@ async function main() {
     acts.hidden = !(it.actions || []).length;
     promptEl.classList.add('on');
   }
-  function act(i) { if (!cur || mapOn) return; const a = cur.actions && cur.actions[i]; if (!a) return; a.run(); renderPrompt(); }
+  function act(i) { if (!cur || mapOn || riding) return; const a = cur.actions && cur.actions[i]; if (!a) return; a.run(); renderPrompt(); }
   function setCur(it) {
     if (cur && cur.focus) cur.focus(false);
     cur = it;
@@ -583,7 +601,7 @@ async function main() {
   }
   function travel(id) {
     const q = built[id]; if (!q) return;
-    setMap(false);
+    stopRide(true); setMap(false);
     const dx = q.entry[0] - q.p.at[0], dz = q.entry[1] - q.p.at[1];
     pl.x = q.entry[0]; pl.z = q.entry[1]; pl.heading = Math.atan2(-dx, -dz); cam.yaw = Math.atan2(dx, dz); look.set(pl.x, 1.2, pl.z);
     canvas.focus();
@@ -626,7 +644,7 @@ async function main() {
     $('zone').textContent = i ? i.name : '다리 위';
     if (i && i !== lastIsl && started()) {
       const here = W.places.filter(p => UI.hasQuiz(p) && islandAt(p.at[0], p.at[1]) === i);
-      if (lastIsl) UI.banner(i.name, here.length ? '도장 ' + here.filter(p => UI.stamped(p.id)).length + ' / ' + here.length : i === HOME ? '여행이 시작되는 곳' : '곧 새 체험이 생겨요');
+      UI.banner(i.name, i === HOME ? SE.name + ' · 여행이 시작되는 곳' : here.length ? '도장 ' + here.filter(p => UI.stamped(p.id)).length + ' / ' + here.length : i === HOME ? '여행이 시작되는 곳' : '곧 새 체험이 생겨요');
       lastIsl = i;
     }
     quest = null; let bd = 1e9;
@@ -651,8 +669,8 @@ async function main() {
     if (k.startsWith('arrow') || k === ' ') { if (!onStage) return; e.preventDefault(); }
     keys.add(k); $('hint').classList.add('off');
     if ((k === 'e' || (k === 'enter' && onStage)) && !e.repeat) act(0);
-    if (k === ' ' && pl.y === 0 && !mapOn) { pl.vy = 8.5; SFX.play('jump'); }
-    if (k === 'q' && !e.repeat && !mapOn && cur && cur.place && cur.quiz) UI.quiz(cur.place.id);
+    if (k === ' ' && pl.y === 0 && !mapOn && !riding) { pl.vy = 8.5; SFX.play('jump'); }
+    if (k === 'q' && !e.repeat && !mapOn && !riding && cur && cur.place && cur.quiz) UI.quiz(cur.place.id);
     if (k === 'm' && !e.repeat) setMap(!mapOn);
     if (k === 'c' && !e.repeat && mapOn) setLinks(!linksOn);
     if (k === 'escape' && mapOn) setMap(false);
@@ -667,6 +685,7 @@ async function main() {
   function click(cx, cy) {
     if (!started()) return;
     aim(cx, cy);
+    if (riding && !mapOn) return;
     if (mapOn) { if (ray.ray.intersectPlane(ground, hitV)) { const q = nearPlace(hitV.x, hitV.z, 16); if (q) travel(q.p.id); } return; }
     $('hint').classList.add('off');
     const it = pickItem();
@@ -710,11 +729,36 @@ async function main() {
   /* ── 매 순간 ── */
   const SPEED = 9.5, tgt = V(0, 0, 0), right = V(0, 0, 0), upv = V(0, 0, 0), one = V(1, 1, 1), zeroM = new THREE.Matrix4().makeScale(0, 0, 0), mapC = V(MC[0], 0, MC[1]);
   let door = null, doorT = 0;
+  /* ── 계절 따라 흩날리는 것: 봄 꽃잎 · 가을 낙엽 · 겨울 눈 ── */
+  const falling = SE.fall && !matchMedia('(prefers-reduced-motion: reduce)').matches ? (() => {
+    const N = coarse ? 70 : 130, BW = 56, BH = 20, BD = 42, snow = SN === 'winter';
+    const im = new THREE.InstancedMesh(snow ? new THREE.BoxGeometry(.17, .17, .17) : new THREE.BoxGeometry(.26, .04, .17), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false }), N);
+    im.frustumCulled = false; im.renderOrder = 6; scene.add(im);
+    const fs = [], eu = new THREE.Euler(), wrap = (v, c, w) => c + ((((v - c + w / 2) % w) + w) % w) - w / 2;
+    for (let k = 0; k < N; k++) { fs.push({ x: Math.random() * BW, y: Math.random() * BH, z: Math.random() * BD, v: (snow ? 1.7 : 1.1) + Math.random() * 1.2, ph: Math.random() * TAU }); im.setColorAt(k, col.set(SE.fall[k % SE.fall.length])); }
+    return (dt, show) => {
+      im.visible = show; if (!show) return;
+      fs.forEach((f, k) => {
+        f.y -= f.v * dt; if (f.y < 0) f.y += BH;
+        f.x += (Math.sin(time * .9 + f.ph) * .9 + .5) * dt; f.z += Math.cos(time * .7 + f.ph) * .4 * dt;
+        if (snow) quat.identity(); else quat.setFromEuler(eu.set(time * 1.7 + f.ph, f.ph, time * 1.1 + f.ph * 2));
+        m4.compose(tmp.set(wrap(f.x, look.x, BW), f.y, wrap(f.z, look.z, BD)), quat, one); im.setMatrixAt(k, m4);
+      });
+      im.instanceMatrix.needsUpdate = true;
+    };
+  })() : null;
   let idle = 0, hold = 0, hudT = 0, miniT = 0, hopN = 0, seaT = 0, rise = 0;
   function update(dt) {
     time += dt;
-    let vx = 0, vz = 0;
-    if (doorT > 0 && door) {                                  // 문 안으로 걸어 들어가는 중
+    let vx = 0, vz = 0, lean = 0, sit = 0;
+    if (riding) {                                             // 미끄럼틀을 타는 중: 자리는 체험물이 정해 줌
+      const r = riding; r.t += dt;
+      const q = r.at(Math.min(r.t, r.dur)), w = r.world(q[0], q[2]);
+      if (!r.t0) { r.t0 = 1; SFX.play('jump'); }
+      pl.x = w[0]; pl.z = w[1]; pl.y = Math.max(.001, q[1]); pl.vy = 0; pl.heading = q[3] + r.rot; pl.moving = 0; lean = q[4]; sit = q[5];
+      if (sit > .9 && Math.random() < dt * 14) puff(pl.x, pl.y + .15, pl.z, 1, '#fff6d8', .5);
+      if (r.t >= r.dur) { stopRide(false); puff(pl.x, .2, pl.z, 6, '#f3e9cf'); SFX.play('land'); lean = 0; sit = 0; }
+    } else if (doorT > 0 && door) {                                  // 문 안으로 걸어 들어가는 중
       doorT -= dt; const dx = door.p.at[0] - pl.x, dz = door.p.at[1] - pl.z, d = Math.hypot(dx, dz) || 1; vx = dx / d * .42; vz = dz / d * .42;
     } else if (!mapOn && started()) {
       const ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
@@ -745,21 +789,21 @@ async function main() {
       pl.moving = Math.max(0, pl.moving - dt * 8);
       if (cur && cur.npc && !mapOn) { let dh = Math.atan2(cur.x - pl.x, cur.z - pl.z) - pl.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); pl.heading += dh * Math.min(1, dt * 6); }      // 주민 앞에 서면 마주 봄
     }
-    if (pl.vy || pl.y > 0) { pl.vy -= 26 * dt; pl.y += pl.vy * dt; if (pl.y <= 0) { pl.y = 0; pl.vy = 0; puff(pl.x, .2, pl.z, 4, '#f3e9cf'); SFX.play('land'); } }
+    if (!riding && (pl.vy || pl.y > 0)) { pl.vy -= 26 * dt; pl.y += pl.vy * dt; if (pl.y <= 0) { pl.y = 0; pl.vy = 0; puff(pl.x, .2, pl.z, 4, '#f3e9cf'); SFX.play('land'); } }
 
     // 캐릭터: 달릴 때는 깡충깡충 뛰고, 가만히 서 있으면 도토리를 꺼내 갉아 먹음
     const mv = pl.moving, hp = pl.phase, air = pl.y > 0 ? 1 : 0;
     idle = mv > .05 || air ? 0 : idle + dt; hold += ((idle > 1.3 ? 1 : 0) - hold) * Math.min(1, dt * 6);
     for (let i = 0; i < 2; i++) {
       const sx = i ? 1 : -1, sw = Math.sin(hp + .6 + i * .45);
-      C.legs[i].rotation.x = air ? -.7 : sw * .65 * mv;
+      C.legs[i].rotation.x = air ? lerp(-.7, -1.45, sit) : sw * .65 * mv;
       C.arms[i].rotation.x = air ? -2.4 : lerp(-.4 - sw * .7 * mv, -1.2, hold); C.arms[i].rotation.z = -sx * .46 * hold;
       C.eyes[i].scale.y = time % 3.7 > 3.58 ? .12 : 1.12;
     }
     C.nut.visible = hold > .6;
     C.tail.rotation.x = -.3 * mv + Math.sin(hp) * .08 * mv + Math.sin(time * 1.7) * .03; C.tail.rotation.z = C.lean + Math.sin(time * 2.2) * .05;
     C.head.rotation.x = -.14 * mv + (Math.sin(time * 11) * .03 + .1) * hold; C.head.rotation.z = Math.sin(time * .9) * .04 * (1 - mv);
-    C.kid.position.set(pl.x, pl.y + (air ? 0 : Math.abs(Math.sin(hp / 2)) * .3 * mv), pl.z); C.kid.rotation.y = pl.heading; C.kid.rotation.x = (.2 + Math.cos(hp) * .07) * mv;
+    C.kid.position.set(pl.x, pl.y + (air ? 0 : Math.abs(Math.sin(hp / 2)) * .3 * mv), pl.z); C.kid.rotation.y = pl.heading; C.kid.rotation.x = riding ? lean : (.2 + Math.cos(hp) * .07) * mv;
     const hn = Math.floor(hp / TAU); if (hn !== hopN) { hopN = hn; if (mv > .5 && !air) { puff(pl.x, .15, pl.z, 2, '#f3e9cf', .6); SFX.play('step'); } }
     for (const f of anims) f(time, dt);
     for (const n of npcs) {                                  // 주민: 가까이 오면 이쪽을 바라봄
@@ -794,28 +838,32 @@ async function main() {
     // 가장 가까운 곳
     let best = null, bd = 1e9;
     if (!mapOn) for (const it of items) { const d = Math.hypot(it.x - pl.x, it.z - pl.z); if (d < it.r && d < bd) { bd = d; best = it; } }
+    if (riding) best = cur;                                  // 타는 동안에는 지나치는 다른 것에 한눈팔지 않음
     if (best !== cur && !(best && cur && best.place && best.place === cur.place)) setCur(best);
     if (pendingAuto) { if (cur === pendingAuto && cur.auto) act(0); pendingAuto = null; }
     if (cur && cur.screen && !mapOn && (screenT -= dt) <= 0) { screenT = .25; const c = cur.screen.userData.c; if (pScreen.width !== c.width) { pScreen.width = c.width; pScreen.height = c.height; } psg.drawImage(c, 0, 0); }
 
-    let inside = false;
+    let inside = false, watch = null;
     for (const q of updaters) {
       const l = q.local(pl.x, pl.z), s = { px: l[0], pz: l[1], dist: Math.hypot(pl.x - q.p.at[0], pl.z - q.p.at[1]), focused: !!cur && cur.place === q.p };
       q.b.update(dt, s);
+      if (s.focused && q.b.view) { const v = q.b.view, w = q.world(v[0], v[2]); watch = [w[0], v[1], w[1], v[3]]; }
       if (q.p.kind === 'library') { const here = Math.abs(l[0]) < 15 && Math.abs(l[1]) < 9; if (here) inside = true; q.lb.visible = !here || mapOn; }
     }
+    if (!!watch !== watching) { watching = !!watch; renderPrompt(); }
     if ((hudT -= dt) <= 0) { hudT = .25; hud(); }
     if ((miniT -= dt) <= 0) { miniT = .12; drawMini(); }
 
     // 카메라: 비스듬히 내려다보는 평행 투영. 점이 흔들리지 않게 격자에 맞추고, 남는 만큼은 화면을 밀어 줌
     mapT = clamp(mapT + (mapOn ? dt : -dt) * 1.8, 0, 1);
     const e = mapT * mapT * (3 - 2 * mapT), asp = innerWidth / innerHeight;
-    look.lerp(tmp.set(pl.x, 1.2, pl.z), 1 - Math.exp(-dt * 9));
-    vhNow = lerp(vhNow, cam.dist * 1.25 * (inside ? .8 : 1) * (asp < .8 ? 1.25 : 1), 1 - Math.exp(-dt * 4));
+    look.lerp(watch ? tmp.set(watch[0], watch[1], watch[2]) : tmp.set(pl.x, 1.2 + (riding ? pl.y * .75 : 0), pl.z), 1 - Math.exp(-dt * (watch ? 5 : 9)));
+    const vhBase = cam.dist * 1.25 * (inside ? .8 : 1) * (asp < .8 ? 1.25 : 1);
+    vhNow = lerp(vhNow, vhBase * (watch ? clamp(watch[3] / (vhBase * asp), 1, 1.9) : 1), 1 - Math.exp(-dt * 4));      // 좁은 화면(휴대폰)에서는 살짝 물러나 미끄럼틀이 한눈에 들어오게
     cam.yaw = Math.atan2(Math.sin(cam.yaw), Math.cos(cam.yaw));
     const yaw = cam.yaw * (1 - e), pitch = lerp(cam.pitch, MAP_PITCH, e), vh = lerp(vhNow, Math.max(2 * HZ * Math.sin(MAP_PITCH) + 26, 2 * HX / asp), e), cp = Math.cos(pitch);
     tgt.lerpVectors(look, mapC, e);
-    rise = lerp(rise, cur && !mapOn ? Math.min(.24, promptEl.offsetHeight / innerHeight * .36) : 0, 1 - Math.exp(-dt * 5));     // 대화창이 뜨면 그만큼 화면을 올려서 캐릭터가 가리지 않게
+    rise = lerp(rise, cur && !mapOn && !riding && !watch ? Math.min(.24, promptEl.offsetHeight / innerHeight * .36) : 0, 1 - Math.exp(-dt * 5));     // 대화창이 뜨면 그만큼 화면을 올려서 캐릭터가 가리지 않게
     const sp = Math.sin(pitch), ls = rise * vh * (1 - e);
     tgt.x += Math.sin(yaw) * sp * ls; tgt.y -= cp * ls; tgt.z += Math.cos(yaw) * sp * ls;
     camera.position.set(tgt.x + 300 * Math.sin(yaw) * cp, tgt.y + 300 * Math.sin(pitch), tgt.z + 300 * Math.cos(yaw) * cp);
@@ -830,6 +878,7 @@ async function main() {
     post.uniforms.off.value.set(((Math.round(a / texel) % 4) + 4) % 4, ((Math.round(b / texel) % 4) + 4) % 4);      // 점묘 무늬도 땅에 붙어서 같이 움직이게
     canvas.style.transform = `translate(${tx.toFixed(2)}px,${ty.toFixed(2)}px)`;
     arcs.visible = e > .5 && linksOn;
+    if (falling) falling(dt, e < .5 && !inside);
     me.position.set(pl.x, 4.4, pl.z);
     drawTags(e);
 

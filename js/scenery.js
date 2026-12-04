@@ -78,7 +78,23 @@ function snowman() {
   return { group: g, r: 2, keep: 3.4 };
 }
 
-/* 탑 크레인 (트러스 섬) */
+/* 시계탑 (대수 섬 — 눈이 없는 계절). 바늘은 지금 시각을 가리킴 */
+function clocktower() {
+  const g = new THREE.Group(), stone = '#d8cfbd', ink = '#3a3d4a', hands = [];
+  g.add(B(3.8, .7, 3.8, '#8f8a7e'), B(2.6, 7.4, 2.6, stone, 0, .7, 0), B(3, .3, 3, '#5e4230', 0, 5.3, 0), B(3, .3, 3, '#5e4230', 0, 8, 0));
+  const roof = mesh(new THREE.ConeGeometry(2.4, 2.8, 4), '#3f6fa8', 0, 9.7, 0); roof.rotation.y = Math.PI / 4; g.add(roof, S(.2, '#f2b632', 0, 11.2, 0));
+  g.add(B(.95, 1.7, .2, '#5b4636', 0, .7, 1.32), B(.6, .7, .14, '#a9d3e6', 0, 3.4, 1.3));
+  for (let k = 0; k < 4; k++) {
+    const f = new THREE.Group(); f.rotation.y = k * Math.PI / 2; f.position.y = 6.65; g.add(f);
+    const face = mesh(new THREE.CylinderGeometry(1.05, 1.05, .1, 20), '#fffaf0', 0, 0, 1.33); face.rotation.x = Math.PI / 2;
+    const rim = mesh(new THREE.TorusGeometry(1.05, .09, 6, 20), '#5e4230', 0, 0, 1.36);
+    const h = new THREE.Group(), m = new THREE.Group(); h.position.z = m.position.z = 1.42; h.add(B(.13, .55, .05, ink)); m.add(B(.09, .85, .05, ink));
+    f.add(face, rim, h, m, S(.09, ink, 0, 0, 1.44)); hands.push([h, m]);
+  }
+  return { group: g, r: 2.8, keep: 3.2, update() { const d = new Date(), mi = d.getMinutes() / 60, ho = (d.getHours() % 12 + mi) / 12; for (const [h, m] of hands) { h.rotation.z = -ho * TAU; m.rotation.z = -mi * TAU; } } };
+}
+
+/* 탑 크레인 (수학 발명가의 섬) */
 function crane() {
   const g = new THREE.Group(), y = '#f2c21a', H = 11, s = .6;
   g.add(B(2.4, .5, 2.4, '#8f8a7e'));
@@ -95,6 +111,6 @@ function crane() {
   return { group: g, r: 1.6, keep: .9, update(t) { top.rotation.y = Math.sin(step(t, 8) * .25) * 1.1 + .6; load.rotation.z = Math.sin(t * 1.3) * .05; } };
 }
 
-export const landmarks = { lighthouse, bigtree, ferris, windmill, snowman, crane };
+export const landmarks = { lighthouse, bigtree, ferris, windmill, snowman, crane, clocktower };
 /* 섬 풍경(theme)마다 어울리는 상징물 */
 export const LANDMARK_OF = { plaza: 'lighthouse', autumn: 'bigtree', carnival: 'ferris', harvest: 'windmill', snow: 'snowman', steel: 'crane' };

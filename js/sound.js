@@ -36,6 +36,7 @@
     step: t => noise(t, .05, .045, 700 + Math.random() * 500),
     jump: t => tone('square', 280, 600, t, .13, .04),
     land: t => noise(t, .09, .09, 380),
+    slide: t => { for (let k = 0; k < 6; k++) noise(t + k * .28, .34, .05 + k * .012, 500 + k * 260); tone('sine', 330, 880, t, 1.5, .035); },
     acorn: t => seq('square', [84, 91], t, .07, .11, .045),
     click: t => tone('square', 540, 0, t, .04, .03),
     open: t => seq('triangle', [72, 79], t, .06, .13, .08),

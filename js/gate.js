@@ -4,11 +4,15 @@
      1. 주소에 ?open=... 이 붙어 있으면 그대로 (교사용 창의 「학생용 주소」)
      2. 이 기기에서 교사용 창으로 정해 둔 것
      3. data/world.js 의 open 목록
+   계절(season)도 같은 차례로 정해지고, 따로 정하지 않으면("auto") 들어온 날짜를 따릅니다.
 
    닫힌 섬은 모양만 남고(흐릿한 색 · 다리 울타리 · '준비 중'), 그 섬의 장소·주민·길은 만들어지지 않습니다.
    서버가 없는 사이트라 이 잠금은 '장난으로 못 열게' 막는 정도입니다. */
 (function () {
-  const W = window.WORLD, KEY = 'math-world-open';
+  const W = window.WORLD, KEY = 'math-world-open', KEY2 = 'math-world-season';
+  const SEAS = ['spring', 'summer', 'autumn', 'winter'];
+  const byDate = () => { const m = new Date().getMonth() + 1; return m >= 3 && m <= 5 ? 'spring' : m >= 6 && m <= 8 ? 'summer' : m >= 9 && m <= 11 ? 'autumn' : 'winter'; };
+  const okS = s => (SEAS.includes(s) ? s : 'auto');
 
   /* SHA-256 (비밀번호를 글자 그대로 적어 두지 않으려고) */
   function sha(str) {
@@ -35,13 +39,16 @@
   const pass = (W.teacher && W.teacher.pass) || '';
   const tidy = list => all.filter(id => id === home || list.includes(id));            // 출발 섬은 늘 열림
   const def = tidy(Array.isArray(W.open) ? W.open : W.islands.filter(i => i.open !== false).map(i => i.id));
-  const sign = list => sha(list.join('.') + '|' + pass).slice(0, 10);
+  const sign = (list, s) => sha(list.join('.') + (s && s !== 'auto' ? '~' + s : '') + '|' + pass).slice(0, 10);
 
-  let open = null, from = 'default';
+  let open = null, from = 'default', pick = okS(W.season);
   try {
     const q = new URLSearchParams(location.search), o = q.get('open');
-    if (o != null) { const list = tidy(o.split('.')); if (q.get('k') === sign(list)) { open = list; from = 'link'; } }
-    if (!open) { const s = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(s)) { open = tidy(s); from = 'device'; } }
+    if (o != null) { const list = tidy(o.split('.')), s = okS(q.get('s')); if (q.get('k') === sign(list, s)) { open = list; from = 'link'; pick = s; } }
+    if (!open) {
+      const s = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(s)) { open = tidy(s); from = 'device'; }
+      const ss = localStorage.getItem(KEY2); if (ss) pick = okS(ss);
+    }
   } catch (e) { /* 저장소를 못 쓰는 곳에서는 기본값 */ }
   if (!open) open = def;
 
@@ -65,10 +72,11 @@
 
   window.GATE = {
     all, def, open, from, sha, stranded, tidy,
+    season: pick === 'auto' ? byDate() : pick, seasonPick: pick, today: byDate(),
     check: pw => !!pass && sha(String(pw)) === pass,
-    save(list) { try { localStorage.setItem(KEY, JSON.stringify(tidy(list))); } catch (e) {} },
-    clear() { try { localStorage.removeItem(KEY); } catch (e) {} },
-    link(list) { const l = tidy(list); return location.origin + location.pathname + '?open=' + l.join('.') + '&k=' + sign(l); },
-    line: list => 'open: ' + JSON.stringify(tidy(list)).replace(/,/g, ', ') + ','
+    save(list, s) { try { localStorage.setItem(KEY, JSON.stringify(tidy(list))); localStorage.setItem(KEY2, okS(s)); } catch (e) {} },
+    clear() { try { localStorage.removeItem(KEY); localStorage.removeItem(KEY2); } catch (e) {} },
+    link(list, s) { const l = tidy(list), t = okS(s); return location.origin + location.pathname + '?open=' + l.join('.') + (t === 'auto' ? '' : '&s=' + t) + '&k=' + sign(l, t); },
+    line: (list, s) => 'open: ' + JSON.stringify(tidy(list)).replace(/,/g, ', ') + ', season: "' + okS(s) + '",'
   };
 })();

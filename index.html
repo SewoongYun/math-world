@@ -147,6 +147,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; background: var(--
 .teach-card .tlist label { padding: 6px 8px; border: 3px solid var(--ink); background: #fffaf0; cursor: pointer; }
 .teach-card .tlist input { width: 16px; height: 16px; accent-color: var(--red); }
 .teach-card .tlist label:has(input:not(:checked)) { background: #d9d2bf; color: var(--muted); }
+.teach-card .season { margin-top: 12px; }
+.teach-card select { border: 3px solid var(--ink); background: #fffaf0; padding: 4px 6px 5px; font: 12px/1.4 var(--px); color: var(--ink); border-radius: 0; }
 .teach-card .warn { margin: 8px 0 0; font: 12px/1.6 var(--px); color: var(--red); }
 .teach-card .warn:empty { display: none; }
 .teach-card .copyrow { display: flex; gap: 6px; margin-top: 6px; }
@@ -481,6 +483,7 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
       <p class="state" id="teachFrom"></p>
       <ul class="tlist" id="teachList"></ul>
       <p class="warn" id="teachWarn" role="status"></p>
+      <label class="season">섬의 계절 <select id="teachSeason"></select></label>
       <div class="row">
         <button class="btn primary" id="teachApply" type="button">이 기기에 적용</button>
         <button class="btn sm" id="teachDefault" type="button">처음 설정으로</button>
@@ -490,7 +493,7 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
       <div class="copyrow"><input id="teachUrl" type="text" readonly aria-label="학생용 주소"><button class="btn sm" id="teachLink" type="button">복사</button></div>
       <details>
         <summary>주소 없이 모두에게 적용하려면</summary>
-        <p class="state">data/world.js 의 open 줄을 아래 줄로 바꿔서 올리면, 그냥 들어온 학생에게도 이 설정이 기본이 됩니다.</p>
+        <p class="state">data/world.js 의 open 줄(계절 season 까지 한 줄)을 아래 줄로 바꿔서 올리면, 그냥 들어온 학생에게도 이 설정이 기본이 됩니다.</p>
         <div class="copyrow"><input id="teachLine" type="text" readonly aria-label="open 줄"><button class="btn sm" id="teachLineBtn" type="button">복사</button></div>
       </details>
       <details>
