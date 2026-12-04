@@ -1,0 +1,490 @@
+/* 수학 월드 — 건물과 체험물
+   모든 건물은 문이 남쪽(+z)을 보도록 만들고, world.js 가 자리(at)·방향(rot)에 맞춰 놓습니다.
+   돌려주는 값: group(모양) · size/circle/boxes/circles(부딪히는 곳) · entry(문 앞) · items(가까이 가면 뜨는 것)
+               · actions(카드 단추) · update(매 순간) */
+import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat } from './kit.js';
+import { TEX } from './tex.js';
+
+const UI = window.UI, W = window.WORLD;
+const WOOD = '#9a6238', CREAM = '#fff1d6', PAPER = '#fffaf0', LIME = '#c8f54a';
+
+function door(g, x, z, w = 1.7, h = 2.7, color = '#5b4636') {
+  g.add(B(w, h, .2, color, x, 0, z));
+  g.add(mesh(new THREE.SphereGeometry(.09, 8, 6), '#d39a1a', x + w * .3, 1.25, z + .14));
+}
+function win(g, x, y, z, w = 1.4, h = 1.3) {
+  g.add(B(w + .24, h + .24, .12, PAPER, x, y - .12, z));
+  g.add(B(w, h, .16, '#a9d3e6', x, y, z));
+}
+/* 창 아래 꽃 상자 */
+function flowers(g, x, y, z, w = 1.6) {
+  g.add(B(w, .26, .34, '#8a5a34', x, y, z + .12));
+  ['#ff7a9c', '#ffd84a', '#ffffff', '#ff7a9c'].forEach((c, i) => g.add(mesh(new THREE.IcosahedronGeometry(.15, 0), c, x - w / 2 + .22 + i * (w - .44) / 3, y + .36, z + .14)));
+  g.add(B(w - .1, .12, .3, '#4f9a45', x, y + .2, z + .12));
+}
+/* 기와지붕: 박공(앞뒤 세모)은 민무늬, 비탈은 기와 */
+const roofR = TEX.roof.clone(); roofR.rotation = Math.PI / 2; roofR.needsUpdate = true;
+const tiles = (color, mk = Mat) => [mk({ color: shade(color, -.12) }), mk({ color, map: roofR })];
+/* 나무 뼈대가 보이는 회벽 (1칸 8px). 벽 크기에 맞춰 그림 */
+function timberTex(w, h, wall) {
+  const W8 = Math.round(w * 8), H8 = Math.round(h * 8);
+  const t = canvasTex(W8, H8, g => {
+    const wood = '#5e4230', dark = '#48311f'; let s = W8 * 7 + H8;
+    const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    g.fillStyle = wall; g.fillRect(0, 0, W8, H8);
+    for (let i = 0; i < W8 * H8 / 22; i++) { g.fillStyle = r() < .5 ? 'rgba(0,0,0,.06)' : 'rgba(255,255,255,.22)'; g.fillRect(r() * W8 | 0, r() * H8 | 0, 1, 1); }
+    const n = Math.max(2, Math.round(w / 2.6)), step = (W8 - 3) / n;
+    g.strokeStyle = wood; g.lineWidth = 2;
+    for (const k of [0, n - 1]) { const x0 = Math.round(k * step) + 2, x1 = Math.round((k + 1) * step) + 1; g.beginPath(); k ? (g.moveTo(x0, 4), g.lineTo(x1, H8 - 7)) : (g.moveTo(x1, 4), g.lineTo(x0, H8 - 7)); g.stroke(); }
+    g.fillStyle = wood; g.fillRect(0, 0, W8, 4); g.fillRect(0, H8 - 10, W8, 3);
+    for (let k = 0; k <= n; k++) g.fillRect(Math.round(k * step), 0, 3, H8);
+    g.fillStyle = dark; g.fillRect(0, 3, W8, 1); g.fillRect(0, H8 - 8, W8, 1);
+    for (let x = -3; x < W8; x += 7) { g.fillStyle = ['#a39d90', '#8f8a7e', '#b3ad9f'][r() * 3 | 0]; g.fillRect(x + ((x / 7) & 1 ? 3 : 0), H8 - 7, 6, 3); g.fillStyle = ['#a39d90', '#8f8a7e', '#b3ad9f'][r() * 3 | 0]; g.fillRect(x, H8 - 3, 6, 3); }
+    g.fillStyle = '#6e695f'; g.fillRect(0, H8 - 4, W8, 1);
+  });
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.anisotropy = 1;
+  return t;
+}
+function timberBox(w, h, d, wall = CREAM) {
+  const f = Mat({ map: timberTex(w, h, wall) }), s = Mat({ map: timberTex(d, h, wall) }), p = M(wall);
+  return mesh(new THREE.BoxGeometry(w, h, d), [s, s, p, p, f, f], 0, h / 2, 0);
+}
+/* 기둥 두 개에 세운 안내판 */
+function signBoard(w, h, tex, x, y, z, ry = 0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
+  g.add(B(w + .26, h + .26, .14, INK, 0, y - h / 2 - .13, -.09));
+  const p = board(w, h, tex); p.position.set(0, y, 0); g.add(p);
+  for (const sx of [-1, 1]) g.add(Cyl(.09, .09, y - h / 2, WOOD, sx * (w / 2 - .3), 0, -.09, 6));
+  return g;
+}
+
+/* ───────── 건물 ───────── */
+function house(p) {
+  const g = new THREE.Group(), w = 8, d = 7, h = 4;
+  g.add(timberBox(w, h, d));
+  const r = gable(w + 1, 2.8, d + 1, tiles(p.color)); r.position.y = h; g.add(r);
+  g.add(B(.9, 2.6, .9, '#a39d90', -2.2, h + .5, -1.2), B(1.1, .25, 1.1, '#6e695f', -2.2, h + 3.1, -1.2));       // 굴뚝
+  door(g, 0, d / 2 + .02); win(g, -2.6, 1.5, d / 2 + .02); win(g, 2.6, 1.5, d / 2 + .02);
+  flowers(g, -2.6, 1.05, d / 2 + .02); flowers(g, 2.6, 1.05, d / 2 + .02);
+  return { group: g, size: [w, d], labelY: 8.2 };
+}
+
+/* 잎이 무성한 나무 (섬의 나무와 같은 모양) */
+const leafM = new Map();
+function tree(s, color) {
+  const g = new THREE.Group();
+  if (!leafM.has(color)) leafM.set(color, Mat({ color, map: TEX.leaf }));
+  g.add(Cyl(.3, .44, 2, '#6b4a2f', 0, 0, 0, 6));
+  for (const [r, x, y, z] of [[1.55, 0, 2.9, 0], [1.1, 1, 2.3, .3], [1, -.9, 2.4, -.4], [.95, .1, 3.85, -.2], [.9, .1, 2.2, 1]]) g.add(mesh(new THREE.IcosahedronGeometry(r, 1), leafM.get(color), x, y, z));
+  g.scale.setScalar(s);
+  return g;
+}
+function acorn(g, x, y, z, s) {
+  g.add(mesh(new THREE.SphereGeometry(s * .5, 10, 8), '#c98a3c', x, y, z));
+  g.add(mesh(new THREE.SphereGeometry(s * .54, 10, 6, 0, TAU, 0, Math.PI * .45), '#6b4423', x, y + s * .08, z));
+  g.add(Cyl(s * .06, s * .06, s * .3, '#6b4423', x, y + s * .5, z, 5));
+}
+function cabin(p, c) {
+  const g = new THREE.Group(), w = 8.5, d = 6.5, h = 3.5;
+  g.add(RB(w, h, d, '#c98a52'));
+  for (let i = 0; i < 4; i++) g.add(B(w + .25, .14, d + .25, WOOD, 0, .75 + i * .8, 0));
+  const r = gable(w + 1.4, 3, d + 1.4, tiles('#3f9d57')); r.position.y = h; g.add(r);
+  g.add(B(.9, 2.4, .9, '#8d8478', 2.6, h + .4, -1));
+  door(g, 0, d / 2 + .03); win(g, -2.7, 1.5, d / 2 + .03); win(g, 2.7, 1.5, d / 2 + .03);
+  g.add(Cyl(.12, .12, 2.2, '#7a5a3c', -5.6, 0, 4.2, 6)); acorn(g, -5.6, 2.9, 4.2, .8);
+  const circles = [[-5.6, 4.2, .4]];
+  for (let i = 0; i < 16; i++) {                       // 둘레의 참나무와 떨어진 도토리
+    const a = (i / 16) * TAU + c.rnd() * .25, rad = 8.5 + c.rnd() * 7, x = Math.sin(a) * rad, z = Math.cos(a) * rad;
+    const [wx, wz] = c.world(x, z);
+    if ((Math.abs(x) < 3.6 && z > 0) || !c.free(wx, wz)) continue;
+    const s = .95 + c.rnd() * .55, t = tree(s, i % 3 ? '#4f8a3a' : '#6f9a3c');
+    t.position.set(x, 0, z); g.add(t); circles.push([x, z, .5]);
+    if (i % 2 === 0) acorn(g, x + 1.2 * s, .16, z + 1.3 * s, .3);
+  }
+  return { group: g, size: [w, d], circles, labelY: 8.6 };
+}
+
+function school(p) {
+  const g = new THREE.Group(), w = 10, d = 8, h = 4.6;
+  g.add(timberBox(w, h, d)); g.add(RB(w + .8, .6, d + .8, p.color, 0, h - .05, 0, .25));
+  door(g, 0, d / 2 + .03, 2, 2.8, '#34406b');
+  win(g, -3.3, 1.6, d / 2 + .03, 1.8, 1.5); win(g, 3.3, 1.6, d / 2 + .03, 1.8, 1.5);
+  flowers(g, -3.3, 1.15, d / 2 + .03, 2); flowers(g, 3.3, 1.15, d / 2 + .03, 2);
+  [1, 1.5, 2.2, 3.3, 4.8].forEach((v, i) => g.add(RB(.9, v, .9, '#f2b632', -3 + i * 1.5, h + .5, 0, .15)));   // 지붕 위 막대그래프
+  for (let i = 0; i < 5; i++) g.add(Cyl(.55, .55, .2, '#e2b23a', 3.9, i * .22, d / 2 + 1.3, 14));       // 동전 탑
+  for (let i = 0; i < 3; i++) g.add(Cyl(.55, .55, .2, '#e2b23a', 2.7, i * .22, d / 2 + 1.8, 14));
+  return { group: g, size: [w, d], circles: [[3.9, d / 2 + 1.3, .6], [2.7, d / 2 + 1.8, .6]], labelY: 11.2 };
+}
+
+function lab(p) {
+  const g = new THREE.Group(), w = 11, d = 8, h = 5, locked = !p.url;
+  g.add(RB(w, h, d, '#d5d9e0')); g.add(B(w + .15, .55, d + .15, p.color, 0, 3.7, 0)); g.add(B(w + .5, .35, d + .5, '#8b9097', 0, h, 0));
+  g.add(B(2.4, 1, 2, '#8b9097', -3, h + .35, -1)); g.add(Cyl(.08, .08, 3.2, '#5a5f66', 3.6, h + .35, -2, 6));
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(.24, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff3b30' }));
+  lamp.position.set(3.6, h + 3.7, -2); g.add(lamp);
+  g.add(B(2.6, 3, .25, '#3a3d42', 0, 0, d / 2 + .03));
+  for (let i = 0; i < 4; i++) g.add(B(.35, .28, .3, '#f2c21a', -1.05 + i * .7, 3.1, d / 2 + .05));
+  if (locked) { const z = d / 2 + .25; g.add(beam(V(-1.5, .3, z), V(1.5, 2.8, z), .09, '#f2c21a'), beam(V(1.5, .3, z), V(-1.5, 2.8, z), .09, '#f2c21a')); }
+  const cans = [[-4.2, d / 2 + 1.2], [-3.1, d / 2 + 1.7]];
+  for (const [x, z] of cans) { g.add(Cyl(.5, .5, 1.3, p.color, x, 0, z, 12)); g.add(Cyl(.52, .52, .12, '#f2c21a', x, .85, z, 12)); }
+  let t = 0;
+  return { group: g, size: [w, d], circles: cans.map(([x, z]) => [x, z, .6]), labelY: 10, update(dt) { t += dt; lamp.visible = (t % 1.4) < .7; } };
+}
+
+function observatory(p) {
+  const g = new THREE.Group();
+  g.add(Cyl(4.2, 4.5, 4.2, '#f1ece0', 0, 0, 0, 20));
+  g.add(mesh(new THREE.SphereGeometry(4.3, 20, 10, 0, TAU, 0, Math.PI / 2), p.color, 0, 4.2, 0));
+  g.add(beam(V(0, 6.4, 1.6), V(0, 9.6, 4.6), .34, '#e6dcc6'));                     // 망원경
+  door(g, 0, 4.42, 1.7, 2.7, '#12313a');
+  // 움직이는 점이 있는 그래프 조형물
+  const f = x => 2.4 + 1.3 * Math.sin(x * 1.3) + .25 * x, pts = [];
+  for (let i = 0; i <= 24; i++) { const x = -3 + i * .25; pts.push(V(x, f(x), 0)); }
+  const tube = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, .11, 6), '#d39a1a'); tube.position.set(8, 0, 2.5); g.add(tube);
+  g.add(B(6.8, .1, .1, INK, 8, .9, 2.5), B(.1, 4.6, .1, INK, 4.9, .3, 2.5), Cyl(.08, .08, .9, INK, 5.6, 0, 2.5, 6), Cyl(.08, .08, .9, INK, 10.4, 0, 2.5, 6));
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(.27, 12, 10), new THREE.MeshBasicMaterial({ color: '#e8593c' })); g.add(dot);
+  let t = 0;
+  return {
+    group: g, circle: 4.7, boxes: [[4.6, 2.2, 11.4, 2.8]], entry: [0, 7], labelY: 10.8,
+    update(dt) { t += dt * .6; const x = 3 * Math.sin(t); dot.position.set(8 + x, f(x), 2.5); }
+  };
+}
+
+function workshop(p) {
+  const g = new THREE.Group(), s = 1.6, L = 3, n = 4, col = p.color, corner = [[-s, -s], [s, -s], [s, s], [-s, s]];
+  for (let i = 0; i < 4; i++) {
+    const [x, z] = corner[i], [x2, z2] = corner[(i + 1) % 4];
+    g.add(beam(V(x, 0, z), V(x, n * L, z), .11, col));
+    for (let k = 1; k <= n; k++) g.add(beam(V(x, k * L, z), V(x2, k * L, z2), .08, col));
+    for (let k = 0; k < n; k++) g.add((k + i) % 2 ? beam(V(x, k * L, z), V(x2, (k + 1) * L, z2), .07, '#e8593c') : beam(V(x2, k * L, z2), V(x, (k + 1) * L, z), .07, '#e8593c'));
+  }
+  g.add(beam(V(0, n * L, 0), V(0, n * L - 4.5, 0), .04, INK)); g.add(B(1.1, 1.1, 1.1, '#d39a1a', 0, n * L - 5.6, 0));   // 매단 추
+  g.add(B(3, .15, 1.6, WOOD, -4.6, 1, 1.5));
+  for (const [x, z] of [[-5.9, .9], [-3.3, .9], [-5.9, 2.1], [-3.3, 2.1]]) g.add(B(.15, 1, .15, WOOD, x, 0, z));
+  g.add(mesh(new THREE.TetrahedronGeometry(.6), col, -5.2, 1.55, 1.5), mesh(new THREE.OctahedronGeometry(.5), '#e8593c', -4, 1.65, 1.5));
+  return { group: g, circle: 2.6, boxes: [[-6.1, .7, -3.1, 2.3]], entry: [2.6, -4], labelY: 13.6 };
+}
+
+/* ───────── 도서관 ───────── */
+function coverTex(b, s) {
+  return canvasTex(256, 350, (g, w, h) => {
+    g.fillStyle = s.color; g.fillRect(0, 0, w, h);
+    const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(0,0,0,.3)'); gr.addColorStop(.1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,240,200,.55)'; g.lineWidth = 3; g.strokeRect(14, 14, w - 28, h - 28);
+    g.textBaseline = 'top';
+    g.fillStyle = 'rgba(255,248,234,.85)'; g.font = `700 19px ${FONT}`; g.fillText(s.title, 30, 32);
+    g.fillStyle = '#fff8ea'; g.font = `900 35px ${SERIF}`;
+    wrap(g, b.title, 196).slice(0, 4).forEach((l, i) => g.fillText(l, 30, 72 + i * 45));
+    g.fillStyle = 'rgba(255,248,234,.16)'; g.fillRect(24, h - 92, w - 48, 58);
+    let fs = 22; const f = b.formula || '';
+    do { g.font = `700 ${fs}px ${SERIF}`; fs--; } while (mathWidth(g, f) > w - 68 && fs > 11);
+    g.fillStyle = '#fff8ea'; mathText(g, f, 34, h - 62);
+  });
+}
+function library(p, c) {
+  const g = new THREE.Group(), cut = new THREE.Group(), items = [], cutMats = [], lifts = [];
+  g.add(cut);
+  const cm = color => { const m = color && color.color ? Mat({ ...color, transparent: true }) : Mat({ color, transparent: true }); cutMats.push(m); return m; };
+  const wall = '#f1e9d6', dark = '#5d3b26';
+
+  const floor = B(30, .1, 18, Mat({ map: TEX.floor })), fuv = floor.geometry.attributes.uv;   // 마룻바닥
+  for (let i = 0; i < fuv.count; i++) fuv.setXY(i, fuv.getX(i) * 4.5, fuv.getY(i) * 7.5);
+  g.add(floor);
+  g.add(B(11, .05, 5.5, '#a8402f', 0, .1, 2.2), B(9.8, .06, 4.3, '#c25a45', 0, .1, 2.2));   // 깔개
+  g.add(B(30, 6.5, .6, wall, 0, 0, -8.7), B(.6, 6.5, 18, wall, -14.7, 0, 0), B(.6, 6.5, 18, wall, 14.7, 0, 0));
+  g.add(B(9, .1, 3.8, '#e6dcc6', 0, 0, 10.7));                               // 현관 바닥
+  g.add(B(12.1, .85, .72, '#b3a488', -9, 0, 8.7), B(12.1, .85, .72, '#b3a488', 9, 0, 8.7));      // 앞벽 밑동: 안에서 벽이 사라져 보여도 어디가 벽이고 문인지 알 수 있게
+  g.add(B(5.2, .06, 1.5, '#7a4a35', 0, .1, 8.7), B(4.6, .07, 1, '#a8402f', 0, .1, 8.7));          // 문턱 깔개
+
+  // 안에 들어가면 사라지는 부분: 앞벽·기둥·지붕
+  const wm = cm(wall);
+  cut.add(B(12, 6.5, .6, wm, -9, 0, 8.7), B(12, 6.5, .6, wm, 9, 0, 8.7), B(6, 2.6, .6, wm, 0, 3.9, 8.7));
+  const colM = cm(PAPER);
+  for (const x of [-11, -5, 5, 11]) cut.add(Cyl(.55, .62, 6.5, colM, x, 0, 10.9, 14));
+  cut.add(B(26, .5, 3.6, cm('#e6dcc6'), 0, 6.5, 10.2));
+  const roof = gable(33, 5, 23.4, tiles(p.color, cm)); roof.position.set(0, 7, 1); cut.add(roof);
+  const ped = gable(27, 3.9, .3, cm(wall)); ped.position.set(0, 7.25, 12.75); cut.add(ped);
+
+  // 책장 세 개 — 표지가 보이게 세워 둔 개념서
+  const shelves = W.library.shelves, sp = 1.35, gap = 1.2;
+  const widths = shelves.map(s => s.books.length * sp + .9);
+  let x0 = -(widths.reduce((a, b) => a + b, 0) + gap * (shelves.length - 1)) / 2;
+  const bookTags = new THREE.Group(); g.add(bookTags);                      // 안에 들어왔을 때만 보이는 책 제목
+  const spines = [], palette = ['#b8432f', '#2d5fa8', '#2b8a57', '#d39a1a', '#6d5dfc', '#7a5a3c', '#f1e9d6', '#34506b'];
+  shelves.forEach((s, si) => {
+    const wS = widths[si], cx = x0 + wS / 2; x0 += wS + gap;
+    g.add(B(wS, 5.8, .7, WOOD, cx, 0, -8.1));
+    g.add(B(wS, .14, .8, dark, cx, 1.0, -7.72));
+    g.add(B(wS - .4, .5, .1, s.color, cx, 3.05, -7.72));
+    const st = tag([s.title], s.color); st.position.set(cx, 6.2, -8); bookTags.add(st);
+    for (const y of [3.95, 4.85]) {                                          // 위 칸의 꽂힌 책등
+      g.add(B(wS - .2, .08, .55, dark, cx, y - .08, -7.95));
+      let x = cx - wS / 2 + .3;
+      while (x < cx + wS / 2 - .45) { const w = .12 + c.rnd() * .14, h = .5 + c.rnd() * .28; spines.push([x + w / 2, y, w, h, palette[Math.floor(c.rnd() * palette.length)]]); x += w + .02; }
+    }
+    s.books.forEach((b, j) => {
+      const bx = cx + (j - (s.books.length - 1) / 2) * sp, side = M(shade(s.color, -.14)), page = M('#f5eedd');
+      const bm = mesh(new THREE.BoxGeometry(.98, 1.34, .17), [page, side, page, page, Mat({ map: coverTex(b, s) }), side], bx, 1.84, -7.5);
+      bm.rotation.x = -.15; g.add(bm);
+      const bt = tag([b.title], s.color); bt.userData.cls = 'book'; bt.position.set(bx, 2.72, -7.45); bookTags.add(bt);
+      const lift = { mesh: bm, on: false }; lifts.push(lift);
+      items.push({
+        x: bx, z: -6.2, r: 1.7, mesh: bm, auto: true, kicker: s.title + ' · 개념서', title: b.title, text: b.formula, color: s.color,
+        visit: ['books', b.id], seenWord: '펼쳐 본 책',
+        actions: [{ label: '책 펼치기', run: () => UI.openBook(b.id) }],
+        focus(on) { lift.on = on; }
+      });
+    });
+  });
+  const sm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), Mat({ color: '#ffffff' }), spines.length);
+  const m4 = new THREE.Matrix4(), col = new THREE.Color();
+  spines.forEach(([x, y, w, h, cl], i) => { m4.makeScale(w, h, .4); m4.setPosition(x, y + h / 2, -7.95); sm.setMatrixAt(i, m4); sm.setColorAt(i, col.set(cl)); });
+  g.add(sm);
+
+  // 독서대와 책상
+  const desk = spot => W.library.desk.find(d => d.spot === spot);
+  const deskItem = (d, x, z, r, m) => d && items.push({
+    x, z, r, mesh: m, auto: true, kicker: d.kicker, title: d.title, text: d.summary, color: d.color,
+    actions: [{ label: d.action || '펼치기', run: () => UI.openDesk(d.id) }]
+  });
+  const lec = new THREE.Group(); lec.position.set(0, 0, -1.6); g.add(lec);
+  lec.add(B(1.3, 1.3, .9, WOOD), B(1.7, .1, 1.3, dark, 0, 0, 0));
+  const open = new THREE.Group(); open.position.set(0, 1.62, .08); open.rotation.x = .5; lec.add(open);
+  open.add(B(2.1, .07, 1.4, desk('lectern') ? desk('lectern').color : '#1c3d5a', 0, 0, 0));
+  for (const sx of [-1, 1]) { const pg = B(.98, .1, 1.26, PAPER, sx * .5, .06, 0); pg.rotation.z = -sx * .09; open.add(pg); }
+  deskItem(desk('lectern'), 0, .5, 2.4, lec);
+
+  const tableL = new THREE.Group(); tableL.position.set(-9.5, 0, 3.2); g.add(tableL);
+  const tableR = new THREE.Group(); tableR.position.set(9.5, 0, 3.2); g.add(tableR);
+  for (const t of [tableL, tableR]) {
+    t.add(B(4.4, .16, 2.3, WOOD, 0, 1, 0));
+    for (const [x, z] of [[-2, -.95], [2, -.95], [-2, .95], [2, .95]]) t.add(B(.16, 1, .16, dark, x, 0, z));
+  }
+  const b1 = B(.95, .16, 1.3, '#c92a2a', -.8, 1.16, 0); b1.rotation.y = .25; const b2 = B(.95, .16, 1.3, '#26242e', .7, 1.16, .1); b2.rotation.y = -.2;
+  tableL.add(b1, b2);
+  ['#d39a1a', '#2b8a57', '#b8432f', '#2d5fa8', '#7a5a3c'].forEach((cl, i) => { const bk = B(.95, .17, 1.3, cl, 0, 1.16 + i * .18, 0); bk.rotation.y = (i % 2 ? -1 : 1) * .12 * i; tableR.add(bk); });
+  deskItem(desk('left'), -9.5, 5.7, 2.6, tableL);
+  deskItem(desk('right'), 9.5, 5.7, 2.6, tableR);
+
+  let cutT = 1;
+  return {
+    group: g, items, entry: [0, 14.5], labelY: 13, keep: 24,
+    boxes: [[-15, -9.3, 15, -7.05], [-15.2, -9, -14.3, 9], [14.3, -9, 15.2, 9], [-15, 8.3, -3, 9.1], [3, 8.3, 15, 9.1], [-11.8, 2, -7.2, 4.4], [7.2, 2, 11.8, 4.4]],
+    circles: [[0, -1.6, 1.05], [-11, 10.9, .7], [-5, 10.9, .7], [5, 10.9, .7], [11, 10.9, .7]],
+    update(dt, s) {
+      const inside = Math.abs(s.px) < 15.5 && s.pz > -9.5 && s.pz < 13.2;
+      cutT += ((inside ? 0 : 1) - cutT) * Math.min(1, dt * 7);
+      cut.visible = cutT > .03; bookTags.visible = cutT < .4;
+      for (const m of cutMats) { m.opacity = cutT; m.transparent = cutT < .98; }
+      for (const l of lifts) {
+        const t = Math.min(1, dt * 10), m = l.mesh;
+        m.position.y = lerp(m.position.y, l.on ? 2.12 : 1.84, t); m.position.z = lerp(m.position.z, l.on ? -7.1 : -7.5, t);
+        m.rotation.x = lerp(m.rotation.x, l.on ? -.02 : -.15, t);
+      }
+    }
+  };
+}
+
+/* ───────── 체험물: 갈톤 보드 ───────── */
+function galton(p) {
+  const g = new THREE.Group(), sp = .78, rows = 10, top = 8.4, rowH = .5, y0 = 1.25;
+  g.add(B(9.8, 8.9, .3, INK, 0, .9, -.4));
+  g.add(B(.3, 9.9, .7, WOOD, -5, 0, -.2), B(.3, 9.9, .7, WOOD, 5, 0, -.2), B(10.3, .3, .7, WOOD, 0, 9.8, -.2), B(10.3, .22, .9, WOOD, 0, 1.03, -.1));
+  const pegGeo = new THREE.CylinderGeometry(.07, .07, .4, 8); pegGeo.rotateX(Math.PI / 2);
+  const pegs = new THREE.InstancedMesh(pegGeo, M('#d39a1a'), 55), m4 = new THREE.Matrix4();
+  let n = 0;
+  for (let i = 0; i < rows; i++) for (let j = 0; j <= i; j++) { m4.makeTranslation((j - i / 2) * sp, top - i * rowH, -.05); pegs.setMatrixAt(n++, m4); }
+  g.add(pegs);
+  for (let k = 0; k <= 11; k++) g.add(B(.05, 2.45, .3, '#f1e9d6', (k - 5.5) * sp, y0, -.1));
+  const barGeo = new THREE.BoxGeometry(.62, 1, .24); barGeo.translate(0, .5, 0);
+  const bars = [], marks = [];
+  for (let k = 0; k <= 10; k++) {
+    const b = mesh(barGeo, '#e8593c', (k - 5) * sp, y0, -.1); b.scale.y = .001; bars.push(b); g.add(b);
+    const mk = new THREE.Mesh(new THREE.BoxGeometry(.74, .07, .36), new THREE.MeshBasicMaterial({ color: LIME }));
+    mk.position.set((k - 5) * sp, y0, -.1); mk.visible = false; marks.push(mk); g.add(mk);
+  }
+  g.add(Cyl(1.15, .22, .9, '#d39a1a', 0, 8.85, 0, 4));
+  const MAX = 64, balls = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 10, 8), M('#fff3c4'), MAX);
+  balls.frustumCulled = false; g.add(balls);
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0), BIN = [1, 10, 45, 120, 210, 252, 210, 120, 45, 10, 1];
+  let counts = new Array(11).fill(0), total = 0, queue = 0, acc = 0, active = [], dirty = false, signT = 0, unit = .09;
+
+  const drawSign = (q, w, h) => {
+    q.fillStyle = INK; q.fillRect(0, 0, w, h); q.textBaseline = 'top';
+    q.fillStyle = LIME; q.font = `700 24px ${FONT}`; q.fillText('갈톤 보드 · 못 10단', 28, 24);
+    q.fillStyle = PAPER; q.font = `800 62px ${FONT}`; q.fillText('구슬 ' + total + '개', 28, 60);
+    const mid = counts[4] + counts[5] + counts[6];
+    q.font = `600 27px ${FONT}`; q.fillText('가운데 세 칸에 ' + (total ? (mid / total * 100).toFixed(1) : '–') + '%', 28, 152);
+    q.fillStyle = LIME; q.fillText('계산한 예측은 65.6%', 28, 194);
+    q.fillStyle = 'rgba(251,247,238,.62)'; q.font = `500 21px ${FONT}`; mathText(q, '연두색 선 = 이항분포 B(10, 1/2)', 28, 262);
+  };
+  const tex = canvasTex(512, 300, drawSign);
+  g.add(signBoard(4.3, 2.52, tex, 8, 3.2, .8, -.3));
+
+  function spawn() {
+    if (active.length >= MAX) return false;
+    let k = 0; const pts = [0, 9.2];
+    for (let i = 0; i < rows; i++) { pts.push((k - i / 2) * sp, top - i * rowH + .2); if (Math.random() < .5) k++; }
+    pts.push((k - 5) * sp, y0 + counts[k] * unit + .13);
+    active.push({ t: 0, pts, k }); return true;
+  }
+  function layout() {
+    unit = Math.min(.09, 2.3 / Math.max(1, ...counts));
+    for (let k = 0; k <= 10; k++) {
+      bars[k].scale.y = Math.max(.001, counts[k] * unit);
+      marks[k].visible = total > 0; marks[k].position.y = y0 + Math.min(2.42, total * BIN[k] / 1024 * unit);
+    }
+  }
+  return {
+    group: g, screen: tex, boxes: [[-5.3, -.9, 5.3, .5]], circles: [[8, .8, 1.2]], entry: [0, 5.2], radius: 6.5, labelY: 10.5, keep: 12,
+    actions: [
+      { label: '구슬 200개 쏟기', run: () => { queue += 200; } },
+      { label: '비우기', run: () => { counts = new Array(11).fill(0); total = 0; queue = 0; active = []; layout(); dirty = true; } }
+    ],
+    update(dt, s) {
+      acc += dt;
+      const rate = queue > 0 ? 30 : 2.2;
+      while (acc > 1 / rate) { acc -= 1 / rate; if (queue > 0) { if (spawn()) queue--; } else if (s.dist < 60) spawn(); }
+      const speed = queue > 0 || active.length > 20 ? 14 : 7;
+      for (let i = active.length - 1; i >= 0; i--) {
+        const b = active[i]; b.t += dt * speed;
+        if (b.t >= rows + 1) { counts[b.k]++; total++; dirty = true; active.splice(i, 1); }
+      }
+      if (dirty) layout();
+      for (let i = 0; i < MAX; i++) {
+        const b = active[i];
+        if (!b) { balls.setMatrixAt(i, zero); continue; }
+        const seg = Math.floor(b.t), u = b.t - seg, q = b.pts;
+        const x = lerp(q[seg * 2], q[seg * 2 + 2], u), y = lerp(q[seg * 2 + 1], q[seg * 2 + 3], u) + (seg < rows ? .2 * Math.sin(Math.PI * u) : 0);
+        m4.makeTranslation(x, y, .12); balls.setMatrixAt(i, m4);
+      }
+      balls.instanceMatrix.needsUpdate = true;
+      signT -= dt;
+      if (dirty && signT <= 0) { redraw(tex, drawSign); dirty = false; signT = .3; }
+    }
+  };
+}
+
+/* ───────── 체험물: 주사위 ───────── */
+function pipTex(v) {
+  const P = { 1: [[.5, .5]], 2: [[.28, .28], [.72, .72]], 3: [[.25, .25], [.5, .5], [.75, .75]], 4: [[.28, .28], [.72, .28], [.28, .72], [.72, .72]],
+    5: [[.28, .28], [.72, .28], [.28, .72], [.72, .72], [.5, .5]], 6: [[.28, .24], [.72, .24], [.28, .5], [.72, .5], [.28, .76], [.72, .76]] };
+  return canvasTex(128, 128, (g, w) => {
+    g.fillStyle = PAPER; g.fillRect(0, 0, w, w); g.strokeStyle = 'rgba(38,36,46,.22)'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, w - 6);
+    g.fillStyle = v === 6 ? '#b8432f' : INK;
+    for (const [x, y] of P[v]) { g.beginPath(); g.arc(x * w, y * w, w * .09, 0, TAU); g.fill(); }
+  });
+}
+function dice(p) {
+  const g = new THREE.Group();
+  g.add(Cyl(1.7, 2, .7, '#e6dcc6', 0, 0, 0, 16));
+  const die = mesh(new RoundedBoxGeometry(1.5, 1.5, 1.5, 3, .2), [2, 5, 1, 6, 3, 4].map(v => Mat({ map: pipTex(v) })), 0, 1.45, 0);
+  g.add(die);
+  const X = V(1, 0, 0), Z = V(0, 0, 1), Q = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a);
+  const UPQ = { 1: Q(X, 0), 6: Q(X, Math.PI), 2: Q(Z, Math.PI / 2), 5: Q(Z, -Math.PI / 2), 3: Q(X, -Math.PI / 2), 4: Q(X, Math.PI / 2) };
+  let nRoll = 0, six = 0, hist = [], step = 1, rolling = false, rt = 0, wait = .4, face = 1;
+  const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), spin = new THREE.Quaternion(), axis = V(1, 0, 0);
+
+  const drawSign = (q, w, h) => {
+    q.fillStyle = INK; q.fillRect(0, 0, w, h); q.textBaseline = 'top'; q.textAlign = 'left';
+    q.fillStyle = LIME; q.font = `700 24px ${FONT}`; q.fillText('6의 눈이 나온 비율 (상대도수)', 28, 22);
+    q.fillStyle = PAPER; q.font = `800 70px ${FONT}`; q.fillText(nRoll ? (six / nRoll).toFixed(3) : '–', 28, 54);
+    q.font = `600 25px ${FONT}`; q.textAlign = 'right';
+    q.fillText('던진 횟수 ' + nRoll + '번', w - 28, 66); q.fillText('6의 눈 ' + six + '번', w - 28, 102);
+    const x0 = 28, x1 = w - 28, yb = h - 26, H = 170, Y = r => yb - Math.min(r, .5) / .5 * H;
+    q.strokeStyle = 'rgba(251,247,238,.3)'; q.lineWidth = 2; q.beginPath(); q.moveTo(x0, yb); q.lineTo(x1, yb); q.moveTo(x0, yb); q.lineTo(x0, yb - H); q.stroke();
+    q.setLineDash([9, 7]); q.strokeStyle = LIME; q.beginPath(); q.moveTo(x0, Y(1 / 6)); q.lineTo(x1, Y(1 / 6)); q.stroke(); q.setLineDash([]);
+    q.fillStyle = LIME; q.font = `600 20px ${FONT}`; mathText(q, '1/6 ≈ 0.167', x1, Y(1 / 6) - 26, 'right');
+    if (hist.length > 1) {
+      q.strokeStyle = '#ff8a6b'; q.lineWidth = 3.5; q.lineJoin = 'round'; q.beginPath();
+      hist.forEach((r, i) => { const x = x0 + (x1 - x0) * i / (hist.length - 1), y = Y(r); i ? q.lineTo(x, y) : q.moveTo(x, y); });
+      q.stroke();
+    }
+  };
+  const tex = canvasTex(640, 370, drawSign);
+  g.add(signBoard(5.4, 3.12, tex, 0, 3.3, -3.4));
+
+  function record(v) {
+    nRoll++; if (v === 6) six++;
+    if (nRoll % step === 0) hist.push(six / nRoll);
+    if (hist.length > 800) { hist = hist.filter((_, i) => i % 2 === 1); step *= 2; }
+  }
+  return {
+    group: g, screen: tex, circles: [[0, 0, 2.1]], boxes: [[-3, -3.75, 3, -3.15]], entry: [0, 4.4], radius: 5.5, labelAt: [0, 5.2, -3.4], keep: 9,
+    actions: [{ label: '100번 한꺼번에 던지기', run: () => { for (let i = 0; i < 100; i++) record(1 + Math.floor(Math.random() * 6)); redraw(tex, drawSign); } }],
+    update(dt, s) {
+      if (!rolling) {
+        if (!s.focused) return;
+        wait -= dt;
+        if (wait <= 0) { rolling = true; rt = 0; face = 1 + Math.floor(Math.random() * 6); q0.copy(die.quaternion); q1.copy(UPQ[face]); axis.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize(); }
+        return;
+      }
+      rt += dt / .5;
+      const e = rt >= 1 ? 1 : 1 - Math.pow(1 - rt, 3);
+      die.quaternion.copy(q0).slerp(q1, e).multiply(spin.setFromAxisAngle(axis, (1 - e) * TAU * 1.5));
+      die.position.y = 1.45 + Math.sin(Math.PI * Math.min(1, rt)) * 1.5;
+      if (rt >= 1) { rolling = false; wait = .28; die.position.y = 1.45; record(face); redraw(tex, drawSign); }
+    }
+  };
+}
+
+/* ───────── 체험물: 복리 기둥 길 ───────── */
+function interest(p) {
+  const g = new THREE.Group(), N = 16, unit = 1.2, rates = [.05, .1, .2];
+  let ri = 1;
+  const geo = new RoundedBoxGeometry(1.3, 1, 1.3, 2, .12); geo.translate(0, .5, 0);
+  const comp = [], simp = [], boxes = [];
+  for (let n = 0; n < N; n++) {
+    const x = 15 - 2 * n, a = mesh(geo, '#f2b632', x, 0, -3.7), b = mesh(geo, '#3f7fe0', x, 0, 3.7);
+    comp.push(a); simp.push(b); g.add(a, b);
+    boxes.push([x - .65, -4.35, x + .65, -3.05], [x - .65, 3.05, x + .65, 4.35]);
+    if (n % 5 === 0) { const yr = tag([n + '년'], INK, .62); yr.position.set(x, .15, 5.5); g.add(yr); }   // 남쪽 줄 바깥의 햇수
+  }
+  const line = new THREE.Mesh(new THREE.BoxGeometry(32.6, .07, 1.9), new THREE.MeshBasicMaterial({ color: '#b8432f', transparent: true, opacity: .42, depthWrite: false }));
+  line.position.set(0, 2 * unit, -3.7); g.add(line);
+  const two = tag(['여기서 2배!'], '#b8432f', .85); g.add(two);
+  const la = label('복리', '해마다 같은 비율로', '#b07d0c', .95); la.position.set(17.4, .3, -3.9); g.add(la);
+  const lb = label('단리', '해마다 같은 만큼', '#2d5fa8', .95); lb.position.set(17.4, .3, 3.9); g.add(lb);
+
+  const drawSign = (q, w, h) => {
+    const r = rates[ri], pc = Math.round(r * 100), nd = Math.ceil(Math.log(2) / Math.log(1 + r) - 1e-9);
+    q.fillStyle = INK; q.fillRect(0, 0, w, h); q.textBaseline = 'top'; q.textAlign = 'left';
+    q.fillStyle = '#f0c040'; q.font = `700 24px ${FONT}`; q.fillText('원금 100 · 단리와 복리', 28, 22);
+    q.fillStyle = PAPER; q.font = `800 62px ${FONT}`; q.fillText('이자율 ' + pc + '%', 28, 54);
+    q.font = `600 25px ${FONT}`;
+    q.fillStyle = 'rgba(251,247,238,.62)'; q.fillText('단리', 250, 142); q.fillText('복리', 410, 142);
+    [5, 10, 15].forEach((n, i) => {
+      const y = 180 + i * 40;
+      q.fillStyle = 'rgba(251,247,238,.62)'; q.fillText(n + '년 뒤', 28, y);
+      q.fillStyle = '#8fb6ee'; q.fillText(String(Math.round(100 * (1 + r * n))), 250, y);
+      q.fillStyle = '#f0c040'; q.fillText(String(Math.round(100 * Math.pow(1 + r, n))), 410, y);
+    });
+    q.fillStyle = LIME; q.font = `600 24px ${FONT}`;
+    q.fillText('72 ÷ ' + pc + ' = ' + (72 / pc).toFixed(1) + ' → 복리는 ' + nd + '년째에 2배', 28, h - 58);
+  };
+  const tex = canvasTex(640, 372, drawSign);
+  g.add(signBoard(5.2, 3.02, tex, 19.5, 3.1, -7.6, .22));
+
+  function apply() {
+    const r = rates[ri], nd = Math.min(N - 1, Math.ceil(Math.log(2) / Math.log(1 + r) - 1e-9));
+    for (let n = 0; n < N; n++) { comp[n].userData.h = unit * Math.pow(1 + r, n); simp[n].userData.h = unit * (1 + r * n); }
+    two.userData.to = [15 - 2 * nd, comp[nd].userData.h + .35];
+    redraw(tex, drawSign);
+  }
+  apply();
+  for (const m of [...comp, ...simp]) m.scale.y = m.userData.h;
+  two.position.set(two.userData.to[0], two.userData.to[1], -3.7);
+  return {
+    group: g, screen: tex, boxes, circles: [[19.5, -7.7, 1.2]], entry: [19, 0], spots: [[18.5, 0, 5], [4, 0, 6.5], [-11, 0, 6.5]], labelAt: [19.5, 5, -7.6], keep: 0, pick: false,
+    actions: [{ label: () => '이자율 바꾸기 (지금 ' + Math.round(rates[ri] * 100) + '%)', run: () => { ri = (ri + 1) % rates.length; apply(); } }],
+    update(dt) {
+      const t = Math.min(1, dt * 5);
+      for (const m of comp) m.scale.y = lerp(m.scale.y, m.userData.h, t);
+      for (const m of simp) m.scale.y = lerp(m.scale.y, m.userData.h, t);
+      two.position.x = lerp(two.position.x, two.userData.to[0], t); two.position.y = lerp(two.position.y, two.userData.to[1], t);
+    }
+  };
+}
+
+export const builders = { house, cabin, school, lab, observatory, workshop, library, galton, dice, interest };

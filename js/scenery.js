@@ -1,0 +1,100 @@
+/* 수학 섬 여행 — 섬마다 하나씩 서는 큰 상징물
+   돌려주는 값: group(모양) · r(부딪히는 반지름) · keep(둘레에 비워 둘 넓이) · update(시간) */
+import { THREE, TAU, Mat, mesh, B, S, Cyl, beam, V } from './kit.js';
+import { TEX } from './tex.js';
+
+const step = (t, fps) => Math.floor(t * fps) / fps;      // 뚝뚝 끊어 움직이기 (픽셀 그림답게)
+const glow = c => new THREE.MeshBasicMaterial({ color: c });
+
+/* 등대 (출발 섬) */
+function lighthouse() {
+  const g = new THREE.Group(), red = '#d1493f', white = '#f4efe2';
+  g.add(Cyl(2.4, 2.7, .8, '#8f8a7e', 0, 0, 0, 10), Cyl(1.3, 1.9, 7, white, 0, .8, 0, 12));
+  g.add(Cyl(1.7, 1.8, 1.2, red, 0, 2.2, 0, 12), Cyl(1.46, 1.56, 1.2, red, 0, 5, 0, 12));
+  g.add(Cyl(1.95, 1.95, .25, '#3a3d4a', 0, 7.8, 0, 12));
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1.3, 10), glow('#ffe9a8')); lamp.position.y = 8.7; g.add(lamp);
+  for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + .4; g.add(B(.12, 1.3, .12, '#3a3d4a', Math.cos(a) * 1.02, 8.05, Math.sin(a) * 1.02)); }
+  g.add(mesh(new THREE.ConeGeometry(1.45, 1.3, 10), red, 0, 10, 0), S(.22, '#3a3d4a', 0, 10.75, 0));
+  g.add(B(.95, 1.7, .2, '#5b4636', 0, .8, 1.82), B(.5, .6, .14, '#a9d3e6', 0, 4.1, 1.6));
+  return { group: g, r: 2.9, keep: 2.6, update(t) { lamp.material.color.set(Math.floor(t * 1.2) % 2 ? '#fff7d6' : '#ffd36a'); } };
+}
+
+/* 큰 단풍나무와 긴 의자 (도서관 섬) */
+function bigtree(i) {
+  const g = new THREE.Group(), cols = (i && i.T && i.T.trees) || ['#c9482c', '#e9a832', '#d9742c'];
+  g.add(Cyl(1, 1.6, 5.2, '#5e4230', 0, 0, 0, 8));
+  for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; g.add(beam(V(Math.cos(a) * .9, .9, Math.sin(a) * .9), V(Math.cos(a) * 2.4, 0, Math.sin(a) * 2.4), .34, '#5e4230')); }
+  const blobs = [[3.6, 0, 7.6, 0], [2.6, 2.7, 6.3, .8], [2.5, -2.6, 6.5, -.6], [2.4, .4, 6.2, 2.6], [2.3, -.6, 6.4, -2.6], [2.2, .3, 10, -.3], [1.9, 2, 8.8, -1.6], [1.9, -2, 8.9, 1.5]];
+  blobs.forEach(([r, x, y, z], k) => g.add(mesh(new THREE.IcosahedronGeometry(r, 1), Mat({ color: cols[k % cols.length], map: TEX.leaf }), x, y, z)));
+  g.add(B(3, .18, .8, '#a06a3c', 0, .75, 3.4), B(3, .7, .14, '#a06a3c', 0, .95, 3), B(.2, .75, .7, '#6b4a2f', -1.3, 0, 3.4), B(.2, .75, .7, '#6b4a2f', 1.3, 0, 3.4));
+  return { group: g, r: 2.2, keep: 2.3, boxes: [[-1.6, 2.9, 1.6, 3.9]] };
+}
+
+/* 관람차 (확률과 통계 섬) */
+function ferris() {
+  const g = new THREE.Group(), R = 5.6, H = 7.4, frame = '#e9e2d0';
+  g.add(B(9, .4, 3.6, '#8f8a7e'));
+  for (const z of [-1, 1]) g.add(beam(V(-3.2, .4, z), V(0, H, z), .2, frame), beam(V(3.2, .4, z), V(0, H, z), .2, frame));
+  g.add(beam(V(0, H, -1.15), V(0, H, 1.15), .28, '#3a3d4a'));
+  const wheel = new THREE.Group(); wheel.position.y = H; g.add(wheel);
+  wheel.add(mesh(new THREE.TorusGeometry(R, .17, 6, 32), '#d1493f'), mesh(new THREE.TorusGeometry(R * .55, .1, 6, 24), frame));
+  const cars = [], cols = ['#d1493f', '#e9b23c', '#3f7fc4', '#5fae5a', '#b26bff', '#ff7a9c', '#f4efe2', '#f08a3c'];
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * TAU, x = Math.cos(a) * R, y = Math.sin(a) * R;
+    wheel.add(beam(V(0, 0, 0), V(x, y, 0), .09, frame));
+    const car = new THREE.Group(); car.position.set(x, y, 0);
+    car.add(B(1.15, .85, 1.1, cols[k], 0, -1.25, 0), B(1.3, .16, 1.25, '#3a3d4a', 0, -.42, 0), B(.08, .5, .08, '#3a3d4a', 0, -.4, 0), B(.7, .34, 1.14, '#cfe8f2', 0, -.82, 0));
+    wheel.add(car); cars.push(car);
+  }
+  return { group: g, r: 0, keep: 6, boxes: [[-4.5, -1.8, 4.5, 1.8]], update(t) { const a = step(t, 10) * .3; wheel.rotation.z = a; for (const c of cars) c.rotation.z = -a; } };
+}
+
+/* 풍차 (경제 수학 섬) */
+function windmill() {
+  const g = new THREE.Group(), wall = '#efe5cc';
+  g.add(Cyl(2.9, 3.1, .7, '#8f8a7e', 0, 0, 0, 8), Cyl(1.8, 2.7, 6.4, wall, 0, .7, 0, 8), Cyl(1.86, 1.94, .3, '#5e4230', 0, 5.2, 0, 8), Cyl(2.52, 2.6, .3, '#5e4230', 0, 1.6, 0, 8));
+  g.add(mesh(new THREE.ConeGeometry(2.4, 2.1, 8), '#a5342c', 0, 8.15, 0));
+  g.add(B(1, 1.9, .25, '#5b4636', 0, .7, 2.62), B(.7, .8, .2, '#a9d3e6', 0, 3.6, 2.28));
+  const hub = new THREE.Group(); hub.position.set(0, 6.2, 2.25); g.add(hub);
+  hub.add(Cyl(.3, .3, .7, '#3a3d4a', 0, -.35, 0, 8)); hub.children[0].rotation.x = Math.PI / 2;
+  for (let k = 0; k < 4; k++) {
+    const arm = new THREE.Group(); arm.rotation.z = k / 4 * TAU; hub.add(arm);
+    arm.add(B(.16, 5.2, .12, '#5e4230', 0, 0, .3), B(1.25, 3.9, .06, '#f4efe2', .7, 1.1, .3));
+    for (let j = 0; j < 4; j++) arm.add(B(1.3, .08, .1, '#5e4230', .7, 1.3 + j * 1.15, .32));
+  }
+  return { group: g, r: 3.2, keep: 5.5, update(t) { hub.rotation.z = -step(t, 10) * .7; } };
+}
+
+/* 큰 눈사람 (수학Ⅰ 섬) */
+function snowman() {
+  const g = new THREE.Group(), snow = '#ffffff', coal = '#2b2536';
+  g.add(S(1.7, snow, 0, 1.45, 0), S(1.25, snow, 0, 3.7, 0), S(.9, snow, 0, 5.35, 0));
+  const nose = mesh(new THREE.ConeGeometry(.16, .8, 6), '#f08a3c', 0, 5.35, 1.15); nose.rotation.x = Math.PI / 2; g.add(nose);
+  g.add(S(.11, coal, -.3, 5.6, .8), S(.11, coal, .3, 5.6, .8));
+  for (const y of [3.3, 3.8, 4.3]) g.add(S(.12, coal, 0, y, 1.22 - Math.abs(y - 3.7) * .25));
+  const scarf = mesh(new THREE.TorusGeometry(.82, .22, 6, 16), '#d1493f', 0, 4.72, 0); scarf.rotation.x = Math.PI / 2; g.add(scarf, B(.36, 1, .16, '#d1493f', .5, 3.75, .78));
+  g.add(Cyl(.95, .95, .12, coal, 0, 6.05, 0, 12), Cyl(.6, .6, .9, coal, 0, 6.15, 0, 12), Cyl(.62, .62, .2, '#d1493f', 0, 6.2, 0, 12));
+  g.add(beam(V(-1.1, 3.9, 0), V(-2.6, 4.9, .2), .08, '#6b4a2f'), beam(V(1.1, 3.9, 0), V(2.6, 4.7, .2), .08, '#6b4a2f'), beam(V(-2.2, 4.63, .15), V(-2.5, 5.3, .1), .06, '#6b4a2f'));
+  return { group: g, r: 2, keep: 3.4 };
+}
+
+/* 탑 크레인 (트러스 섬) */
+function crane() {
+  const g = new THREE.Group(), y = '#f2c21a', H = 11, s = .6;
+  g.add(B(2.4, .5, 2.4, '#8f8a7e'));
+  for (const [x, z] of [[-s, -s], [s, -s], [s, s], [-s, s]]) g.add(beam(V(x, .5, z), V(x, H, z), .09, y));
+  for (let k = 0; k < 7; k++) { const a = .5 + k * 1.5, b = a + 1.5, f = k % 2 ? 1 : -1; g.add(beam(V(-s * f, a, s), V(s * f, b, s), .06, y), beam(V(s, a, -s * f), V(s, b, s * f), .06, y), beam(V(-s, a, s * f), V(-s, b, -s * f), .06, y), beam(V(s * f, a, -s), V(-s * f, b, -s), .06, y)); }
+  const top = new THREE.Group(); top.position.y = H; g.add(top);
+  top.add(B(1.5, 1.2, 1.5, y, 0, 0, 0), B(1, .6, .1, '#a9d3e6', .3, .4, .76), beam(V(0, 1.2, 0), V(0, 3, 0), .1, y));
+  top.add(beam(V(-3.4, 1.3, 0), V(8.6, 1.3, 0), .12, y), beam(V(0, 3, 0), V(8.6, 1.3, 0), .05, '#3a3d4a'), beam(V(0, 3, 0), V(-3.4, 1.3, 0), .05, '#3a3d4a'), B(1.6, 1, 1.2, '#6e695f', -3, .2, 0));
+  for (let k = 0; k < 6; k++) top.add(beam(V(1 + k * 1.3, 1.3, 0), V(1.65 + k * 1.3, 1.85, 0), .05, y), beam(V(1.65 + k * 1.3, 1.85, 0), V(2.3 + k * 1.3, 1.3, 0), .05, y));
+  top.add(beam(V(1.65, 1.85, 0), V(8.15, 1.85, 0), .05, y));
+  const load = new THREE.Group(); load.position.set(6.4, 1.3, 0); top.add(load);
+  load.add(beam(V(0, 0, 0), V(0, -5, 0), .03, '#2b2536'), B(.3, .3, .3, '#3a3d4a', 0, -5.3, 0));
+  for (const [a, b] of [[[-.8, -6.6], [.8, -6.6]], [[-.8, -6.6], [0, -5.4]], [[.8, -6.6], [0, -5.4]]]) load.add(beam(V(a[0], a[1], 0), V(b[0], b[1], 0), .09, '#1f7ae0'));
+  return { group: g, r: 1.6, keep: .9, update(t) { top.rotation.y = Math.sin(step(t, 8) * .25) * 1.1 + .6; load.rotation.z = Math.sin(t * 1.3) * .05; } };
+}
+
+export const landmarks = { lighthouse, bigtree, ferris, windmill, snowman, crane };
+/* 섬 풍경(theme)마다 어울리는 상징물 */
+export const LANDMARK_OF = { plaza: 'lighthouse', autumn: 'bigtree', carnival: 'ferris', harvest: 'windmill', snow: 'snowman', steel: 'crane' };

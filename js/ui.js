@@ -1,0 +1,448 @@
+/* 수학 섬 여행 — 화면 쪽 (여행 수첩 · 도장 문제 · 도토리 · 책 펼침 · 작품 보기)
+   3D 없이도 혼자 움직입니다. 3D 가 안 되는 기기에서는 이 목록만으로 모든 곳을 열 수 있어요. */
+(function () {
+  'use strict';
+  const W = window.WORLD;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const KEY = 'math-world-v1';
+  const SFX = window.SFX || { play() {}, start() {}, hold() {}, set() {}, on: () => false };
+  const josa = (word, a, b) => (word.charCodeAt(word.length - 1) - 0xAC00) % 28 ? b : a;      // 받침 없으면 a, 있으면 b
+
+  const UI = window.UI = { has3d: false, onPause: null, onTravel: null, onHat: null, onStamp: null, onChar: null };
+
+  /* ── 주소 ── */
+  UI.url = u => !u ? '' : /^https?:/i.test(u) ? u : W.base.replace(/\/?$/, '/') + u.replace(/^\.?\//, '');
+  UI.bookUrl = b => b.url ? UI.url(b.url) : W.textbook.replace(/#.*$/, '') + '#/' + b.id;
+  UI.findBook = id => { for (const s of W.library.shelves) for (const b of s.books) if (b.id === id) return { book: b, shelf: s }; return null; };
+  UI.place = id => W.places.find(p => p.id === id);
+
+  /* ── 수식: {분자/분모} 와 숫자끼리의 1/6 을 세로 분수로 ── */
+  UI.mathParts = text => {
+    const out = [], s = String(text == null ? '' : text);
+    const auto = t => {                                   // 1/6, 11/36, 2π/3 처럼 숫자끼리인 것
+      const re = /(\d+(?:\.\d+)?π?|π)\/(\d+π?)/g; let last = 0, m;
+      while ((m = re.exec(t))) {
+        const before = t[m.index - 1], after = t[re.lastIndex];
+        if ((before && /[\w.\/]/.test(before)) || (after && /[\w\/]/.test(after))) continue;
+        if (m.index > last) out.push(t.slice(last, m.index));
+        out.push({ n: m[1], d: m[2] }); last = re.lastIndex;
+      }
+      if (last < t.length) out.push(t.slice(last));
+    };
+    let i = 0, buf = '';
+    while (i < s.length) {
+      if (s[i] === '{') {                                 // {분자/분모}: 괄호 밖의 첫 / 에서 나눔
+        const j = s.indexOf('}', i); let k = -1, depth = 0;
+        if (j > 0) for (let q = i + 1; q < j; q++) { const c = s[q]; if (c === '(') depth++; else if (c === ')') depth--; else if (c === '/' && !depth) { k = q; break; } }
+        if (k > 0) { if (buf) auto(buf); buf = ''; out.push({ n: s.slice(i + 1, k).trim(), d: s.slice(k + 1, j).trim() }); i = j + 1; continue; }
+      }
+      buf += s[i++];
+    }
+    if (buf) auto(buf);
+    return out;
+  };
+  UI.math = text => UI.mathParts(text).map(p => typeof p === 'string' ? esc(p)
+    : `<span class="frac" role="img" aria-label="${esc(p.d)}분의 ${esc(p.n)}"><span class="fn" aria-hidden="true">${esc(p.n)}</span><span class="fd" aria-hidden="true">${esc(p.d)}</span></span>`).join('');
+
+  /* ── 도장 (그 장소의 문제를 맞혀야 찍히고, 도토리 3개를 받음) ── */
+  const REWARD = 3;
+  UI.hasQuiz = p => !!(p && p.quiz && p.quiz.length);
+
+  /* ── 모자 (도토리를 모으면 열림) ── */
+  UI.hats = [
+    { id: '', name: '맨머리', need: 0 },
+    { id: 'cap', name: '도토리 모자', need: 3 },
+    { id: 'grad', name: '학사모', need: 10 },
+    { id: 'explorer', name: '탐험가 모자', need: 18 },
+    { id: 'crown', name: '왕관', need: 28 }
+  ];
+
+  /* ── 여행 친구 (처음에 고르고, 여행 수첩에서 바꿀 수 있음) ── */
+  UI.chars = [
+    { id: 'squirrel', name: '다람이', kind: '다람쥐', color: '#c9813f' },
+    { id: 'rabbit', name: '토리', kind: '토끼', color: '#efe7dc' },
+    { id: 'cat', name: '나비', kind: '고양이', color: '#f0b45e' },
+    { id: 'fox', name: '여울', kind: '여우', color: '#e2703a' },
+    { id: 'bear', name: '곰이', kind: '곰', color: '#8a5a3c' }
+  ];
+
+  /* ── 기록 (이 기기에만) ── */
+  const blank = () => ({ places: {}, books: {}, desk: {}, stamps: {}, acorns: {}, hat: '', char: 'squirrel' });
+  let state = blank();
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = Object.assign(state, s); } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  UI.seen = (type, id) => !!state[type][id];
+  UI.mark = (type, id) => { if (state[type][id]) return false; state[type][id] = 1; save(); renderPanel(); return true; };
+  UI.acorns = () => Object.keys(state.acorns).length + REWARD * W.places.filter(p => state.stamps[p.id]).length;
+  UI.counts = () => {
+    const nb = W.library.shelves.reduce((n, s) => n + s.books.length, 0), withQuiz = W.places.filter(UI.hasQuiz);
+    return {
+      places: W.places.filter(p => state.places[p.id]).length, placesAll: W.places.length,
+      stamps: withQuiz.filter(p => state.stamps[p.id]).length, stampsAll: withQuiz.length,
+      books: Object.keys(state.books).filter(id => UI.findBook(id)).length, booksAll: nb
+    };
+  };
+  UI.hat = () => state.hat;
+  const me = () => UI.chars.find(c => c.id === state.char) || UI.chars[0];
+  UI.char = () => me().id;
+  let faces = {};
+  UI.setPortraits = map => { faces = map || {}; renderChars(); };
+  function renderChars() {
+    const html = UI.chars.map(c => `<button type="button" data-char="${c.id}" aria-pressed="${c.id === me().id}">${faces[c.id] ? `<img src="${faces[c.id]}" alt="" width="44" height="44">` : `<span class="ph" style="background:${c.color}"></span>`}<b>${esc(c.name)}</b><small>${esc(c.kind)}</small></button>`).join('');
+    $('charList').innerHTML = html; $('charList2').innerHTML = html;
+    const f = $('stFace'); if (faces[me().id]) { f.src = faces[me().id]; f.hidden = false; }
+    $('stName').textContent = me().name;
+    $('introOwner').textContent = W.owner + ' · ' + me().name + josa(me().name, '와', '과') + ' 떠나는';
+  }
+  function pickChar(e) {
+    const b = e.target.closest('button[data-char]'); if (!b || b.dataset.char === state.char) return;
+    state.char = b.dataset.char; save(); renderChars();
+    if (UI.onChar) UI.onChar(UI.char());
+    (e.currentTarget.querySelector('[aria-pressed="true"]') || b).focus();
+  }
+  $('charList').addEventListener('click', pickChar); $('charList2').addEventListener('click', pickChar);
+  $('faceBtn').addEventListener('click', () => UI.panel(true));
+  function pop() { const c = $('acornChip'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
+  function newHat(before) { const h = UI.hats.find(x => x.need > before && x.need <= UI.acorns()); if (h) setTimeout(() => UI.toast('새 모자가 열렸어요: ' + h.name + ' (여행 수첩에서 써 보기)'), 900); }
+  UI.pickAcorn = id => { if (state.acorns[id]) return false; const before = UI.acorns(); state.acorns[id] = 1; save(); renderPanel(); pop(); newHat(before); return true; };
+  UI.stamped = id => !!state.stamps[id];
+  function stamp(id) {
+    const p = UI.place(id); if (!UI.hasQuiz(p) || state.stamps[id]) return false;
+    const before = UI.acorns(); state.stamps[id] = 1; save(); renderPanel(); pop(); newHat(before);
+    if (UI.onStamp) UI.onStamp(id);
+    return true;
+  }
+
+  /* ── 알림 ── */
+  let toastT;
+  UI.toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); };
+  /* 섬에 들어설 때 크게 뜨는 이름 */
+  let bannerT;
+  UI.banner = (title, sub) => { const b = $('banner'); $('bTitle').textContent = title; $('bSub').textContent = sub || ''; b.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), 2600); };
+
+  /* ── 작품 보기 ── */
+  const viewer = $('viewer'), frame = $('vFrame');
+  let viewerOpen = false, clearT;
+  function load(title, url) {
+    clearTimeout(clearT);
+    $('vTitle').textContent = title; $('vNew').href = url;
+    if (frame.dataset.url !== url) { frame.src = url; frame.dataset.url = url; }
+  }
+  function show() {
+    viewerOpen = true; viewer.classList.add('on'); viewer.setAttribute('aria-hidden', 'false');
+    UI.panel(false); SFX.hold(true);
+    if (UI.onPause) UI.onPause(true);
+    try { history.pushState({ viewer: 1 }, ''); } catch (e) {}
+    $('vBack').focus();
+  }
+  UI.closeViewer = () => {
+    if (!viewerOpen) return;
+    viewerOpen = false; viewer.classList.remove('on'); viewer.setAttribute('aria-hidden', 'true');
+    const ir = $('iris'); if (!ir.hidden) { SFX.play('exit'); setTimeout(() => ir.classList.remove('shut'), 260); setTimeout(() => { if (!viewerOpen) ir.hidden = true; }, 900); }   // 밖으로 나오면 다시 밝아짐
+    clearT = setTimeout(() => { frame.src = 'about:blank'; frame.dataset.url = ''; }, 450);   // 소리·타이머 멈추기
+    if (UI.onPause) UI.onPause(false);
+    SFX.hold(false);
+    $('scene').focus();
+  };
+  UI.viewerOpen = () => viewerOpen;
+  UI.openWork = (title, url) => { if (!url) return; load(title, UI.url(url)); show(); };
+  $('vBack').addEventListener('click', UI.closeViewer);
+  addEventListener('popstate', () => { if (viewerOpen) UI.closeViewer(); });
+
+  /* ── 책 펼치기 ── */
+  const opening = $('opening');
+  let openingBusy = false;
+  function playOpening(o, title, url) {
+    if (openingBusy) return;
+    load(title, url);                       // 책이 펼쳐지는 동안 미리 불러오기
+    if (reduce) { show(); return; }
+    openingBusy = true;
+    opening.style.setProperty('--c', o.color);
+    $('obKicker').textContent = o.kicker; $('obName').textContent = o.title; $('obGlyph').innerHTML = UI.math(o.formula || '');
+    $('obUnit').textContent = o.kicker; $('obTitle').textContent = o.title; $('obFormula').innerHTML = UI.math(o.formula || o.title);
+    opening.className = 'opening'; opening.hidden = false;
+    void opening.offsetWidth;
+    opening.classList.add('on');
+    setTimeout(() => opening.classList.add('open'), 520);
+    setTimeout(() => { opening.classList.add('zoom'); show(); }, 1650);
+    setTimeout(() => { opening.hidden = true; opening.className = 'opening'; openingBusy = false; }, 2250);
+  }
+  UI.openBook = id => {
+    const f = UI.findBook(id); if (!f) return;
+    const fresh = UI.mark('books', id);
+    playOpening({ color: f.shelf.color, kicker: f.shelf.title, title: f.book.title, formula: f.book.formula }, f.book.title + ' · 확률과 통계 3D 교과서', UI.bookUrl(f.book));
+    const c = UI.counts();
+    if (fresh) setTimeout(() => UI.toast('펼친 책 ' + c.books + ' / ' + c.booksAll), 2400);
+  };
+  UI.openDesk = id => {
+    const d = W.library.desk.find(x => x.id === id); if (!d) return;
+    UI.mark('desk', id);
+    playOpening({ color: d.color, kicker: d.kicker, title: d.title, formula: '' }, d.title, UI.url(d.url));
+  };
+  UI.enterPlace = (id, byDoor) => {
+    const p = UI.place(id); if (!p) return;
+    if (!p.url) { UI.toast('「' + p.name + '」은 아직 준비 중이에요.'); return; }
+    enterWith(p.name, p.url, byDoor ? id : null);
+  };
+  /* 문으로 들어가기: 문 소리와 함께 화면이 동그랗게 조여들며 어두워진 뒤 작품이 열림 */
+  const iris = $('iris');
+  let entering = false;
+  function enterWith(title, url, id) {
+    if (entering || viewerOpen || openingBusy) return;
+    load(title, UI.url(url));
+    if (reduce) { show(); return; }
+    entering = true; SFX.play('door');
+    if (id && UI.onEnter) UI.onEnter(id);
+    iris.hidden = false; iris.classList.remove('shut'); void iris.offsetWidth; iris.classList.add('shut');
+    setTimeout(() => { entering = false; show(); }, 640);
+  }
+
+  /* ── 도장 문제 ── */
+  const quizEl = $('quiz');
+  let qz = null;
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  UI.quizOpen = () => !!qz;
+  UI.quiz = id => {
+    const p = UI.place(id); if (!UI.hasQuiz(p) || qz || viewerOpen || openingBusy) return;
+    qz = { p, order: shuffle(p.quiz.map((_, i) => i)), n: 0 };
+    UI.panel(false); $('toast').classList.remove('on');
+    quizEl.style.setProperty('--c', p.color || '#b8432f');
+    $('qKicker').textContent = '도장 문제 · ' + (p.subject || ''); $('qPlace').textContent = p.name;
+    quizEl.hidden = false; quizEl.setAttribute('aria-hidden', 'false');
+    if (UI.onPause) UI.onPause(true);
+    ask();
+    $('qCard').focus();
+  };
+  function ask() {
+    const q = qz.p.quiz[qz.order[qz.n % qz.order.length]];
+    qz.q = q; qz.answered = false;
+    qz.choices = shuffle(q.choices.map((t, i) => ({ t, ok: i === q.answer - 1 })));
+    $('qText').innerHTML = UI.math(q.q);
+    $('qChoices').innerHTML = qz.choices.map((c, i) => `<li><button type="button" data-pick="${i}"><kbd>${i + 1}</kbd><span>${UI.math(c.t)}</span></button></li>`).join('');
+    $('qResult').hidden = true; $('qResult').className = 'q-result';
+    $('qState').textContent = UI.stamped(qz.p.id) ? '도장은 이미 받았어요. 연습으로 풀어 보세요.' : '맞히면 도장 쾅 + 도토리 ' + REWARD + '개';
+    $('qNext').hidden = true;
+  }
+  function choose(i) {
+    if (!qz || qz.answered || !qz.choices[i]) return;
+    qz.answered = true;
+    const c = qz.choices[i], btns = [...$('qChoices').querySelectorAll('button')];
+    btns.forEach((b, k) => { b.disabled = true; if (k === i) b.classList.add(c.ok ? 'ok' : 'no'); });
+    const res = $('qResult'), next = $('qNext');
+    res.hidden = false; next.hidden = false; $('qState').textContent = '';
+    if (c.ok) {
+      const fresh = stamp(qz.p.id), n = UI.counts();
+      res.classList.add('good'); res.classList.toggle('fresh', fresh);
+      $('qStampName').textContent = qz.p.name;
+      $('qMsg').textContent = fresh ? '정답! 도장 쾅 · 도토리 +' + REWARD + (n.stamps === n.stampsAll ? ' · 모든 섬의 도장을 모았어요!' : ' (도장 ' + n.stamps + '/' + n.stampsAll + ')') : '정답!';
+      $('qWhy').innerHTML = UI.math(qz.q.why || '');
+      SFX.play(fresh ? 'stamp' : 'right');
+      qz.finale = fresh && n.stamps === n.stampsAll;
+      next.textContent = qz.finale ? '수료증 받으러 가기' : '계속 여행하기'; next.dataset.go = 'close';
+    } else {
+      res.classList.add('bad'); SFX.play('wrong');
+      $('qMsg').textContent = '아쉬워요, 다시 생각해 볼까요?';
+      $('qWhy').innerHTML = UI.math(qz.q.hint || '체험을 한 번 더 해 보고 다시 도전해 보세요.');
+      next.textContent = qz.order.length > 1 ? '다른 문제로 다시 도전' : '다시 풀기'; next.dataset.go = 'next';
+    }
+    next.focus();
+  }
+  function closeQuiz() {
+    if (!qz) return;
+    if (qz.finale) setTimeout(() => UI.finale(), 350);
+    qz = null; quizEl.hidden = true; quizEl.setAttribute('aria-hidden', 'true');
+    if (UI.onPause) UI.onPause(false);
+    if (UI.onStamp) UI.onStamp();
+    $('scene').focus();
+  }
+  UI.closeQuiz = closeQuiz;
+  quizEl.addEventListener('click', e => {
+    if (e.target === quizEl) return closeQuiz();
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pick != null) choose(+b.dataset.pick);
+    else if (b.id === 'qX' || b.dataset.go === 'close') closeQuiz();
+    else if (b.dataset.go === 'next') { qz.n++; ask(); $('qCard').focus(); }
+  });
+
+  /* ── 여행 수첩 ── */
+  const panel = $('panel');
+  let panelOpen = false;
+  UI.panel = on => {
+    panelOpen = on == null ? !panelOpen : on;
+    panel.classList.toggle('on', panelOpen); panel.setAttribute('aria-hidden', String(!panelOpen));
+    $('noteBtn').setAttribute('aria-expanded', String(panelOpen));
+    if (panelOpen) $('panelX').focus();
+  };
+  UI.panelOpen = () => panelOpen;
+  function renderPanel() {
+    const c = UI.counts(), a = UI.acorns();
+    $('acornN').textContent = a;
+    $('noteCount').textContent = c.stamps + '/' + c.stampsAll;
+    $('stStampBar').style.setProperty('--n', c.stampsAll || 1); $('stStampFill').style.width = (c.stampsAll ? c.stamps / c.stampsAll * 100 : 0) + '%'; $('stStampN').textContent = c.stamps + '/' + c.stampsAll;
+    const nextHat = UI.hats.find(h => h.need > a), prevNeed = Math.max(0, ...UI.hats.filter(h => h.need <= a).map(h => h.need));   // 도토리 막대: 다음 모자까지
+    $('stAcornFill').style.width = (nextHat ? (a - prevNeed) / (nextHat.need - prevNeed) * 100 : 100) + '%'; $('stNext').textContent = nextHat ? '/' + nextHat.need : '';
+    $('certBtn').hidden = !complete();
+    $('panelSum').textContent = '도장 ' + c.stamps + ' / ' + c.stampsAll + ' · 들른 곳 ' + c.places + ' / ' + c.placesAll + ' · 펼친 책 ' + c.books + ' / ' + c.booksAll + ' · 도토리 ' + a + '개';
+    $('hatList').innerHTML = UI.hats.map(h => {
+      const open = a >= h.need;
+      return `<button data-hat="${esc(h.id)}" aria-pressed="${state.hat === h.id}" ${open && UI.has3d ? '' : 'disabled'}>${esc(h.name)}<small>${open ? (state.hat === h.id ? '쓰고 있어요' : '써 보기') : '도토리 ' + h.need + '개'}</small></button>`;
+    }).join('');
+    $('placeList').innerHTML = W.places.map(p => {
+      const q = UI.hasQuiz(p), got = !!state.stamps[p.id];
+      const line = got ? '<span class="done">도장 받음</span>' : q ? (state.places[p.id] ? '들렀어요 · ' : '') + '문제를 풀면 도장' : esc(p.subject || '');
+      return `
+      <li class="${q ? '' : 'noquiz'}" style="--c:${esc(p.color)}"><span class="slot${got ? ' got' : ''}" aria-hidden="true">${got ? '★' : q ? '?' : ''}</span>
+        <span><b>${esc(p.name)}</b><small>${line}${p.url === '' ? ' · 준비 중' : ''}</small></span>
+        <span class="go">${UI.has3d ? `<button class="btn sm" data-travel="${esc(p.id)}">가기</button>` : ''}${p.url ? `<button class="btn sm" data-enter="${esc(p.id)}">열기</button>` : ''}${q ? `<button class="btn sm ${got ? '' : 'primary'}" data-quiz="${esc(p.id)}">${got ? '다시' : '문제'}</button>` : ''}</span>
+      </li>`;
+    }).join('');
+    $('shelfList').innerHTML = W.library.shelves.map(s => `
+      <p class="shelf-t" style="--c:${esc(s.color)}">${esc(s.title)}</p>
+      <div class="books" style="--c:${esc(s.color)}">${s.books.map(b => `<button data-book="${esc(b.id)}" class="${state.books[b.id] ? 'read' : ''}">${esc(b.title)}</button>`).join('')}</div>`).join('');
+    $('deskList').innerHTML = W.library.desk.map(d => `
+      <li style="--c:${esc(d.color)}"><span class="dot"></span>
+        <span><b>${esc(d.title)}</b><small>${esc(d.kicker)}</small></span>
+        <span class="go"><button class="btn sm primary" data-desk="${esc(d.id)}">펼치기</button></span>
+      </li>`).join('');
+  }
+  UI.renderPanel = renderPanel;
+  panel.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.book) UI.openBook(b.dataset.book);
+    else if (b.dataset.desk) UI.openDesk(b.dataset.desk);
+    else if (b.dataset.quiz) UI.quiz(b.dataset.quiz);
+    else if (b.dataset.enter) { UI.mark('places', b.dataset.enter); UI.enterPlace(b.dataset.enter); }
+    else if (b.dataset.travel && UI.onTravel) { UI.panel(false); UI.onTravel(b.dataset.travel); }
+    else if (b.dataset.hat != null) { state.hat = b.dataset.hat; save(); renderPanel(); if (UI.onHat) UI.onHat(state.hat); }
+  });
+  $('panelX').addEventListener('click', () => UI.panel(false));
+  $('noteBtn').addEventListener('click', () => UI.panel());
+  $('resetBtn').addEventListener('click', () => {
+    if (!confirm('도장·도토리·펼친 책 기록을 모두 지울까요?')) return;
+    const ch = state.char; state = blank(); state.char = ch; save(); renderPanel(); if (UI.onHat) UI.onHat(''); if (UI.onReset) UI.onReset(); UI.toast('기록을 지웠어요.');
+  });
+
+  /* ── 수료증 (도장을 모두 모으면) ── */
+  const certEl = $('cert'), certCv = $('certCanvas');
+  let certOn = false;
+  UI.certOpen = () => certOn;
+  function complete() { const c = UI.counts(); return c.stampsAll > 0 && c.stamps === c.stampsAll; }
+  function drawCert() {
+    const g = certCv.getContext('2d'), w = certCv.width, h = certCv.height, c = UI.counts(), who = me(), name = $('certName').value.trim();
+    const f11 = (n, bold) => (bold ? '700 ' : '') + n + 'px Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif', f14 = '15px Galmuri14, Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif';
+    const ink = '#211d2b', tan = '#c69a5d', paper = '#f8eecb', red = '#d1493f';
+    g.imageSmoothingEnabled = false; g.textBaseline = 'alphabetic';
+    g.fillStyle = ink; g.fillRect(0, 0, w, h); g.fillStyle = tan; g.fillRect(6, 6, w - 12, h - 12); g.fillStyle = paper; g.fillRect(12, 12, w - 24, h - 24);
+    g.fillStyle = tan; g.fillRect(24, 24, w - 48, 3); g.fillRect(24, h - 27, w - 48, 3); g.fillRect(24, 24, 3, h - 48); g.fillRect(w - 27, 24, 3, h - 48);
+    for (const [x, y] of [[18, 18], [w - 33, 18], [18, h - 33], [w - 33, h - 33]]) { g.fillStyle = ink; g.fillRect(x, y, 15, 15); g.fillStyle = '#e9b23c'; g.fillRect(x + 3, y + 3, 9, 9); }
+    g.textAlign = 'center'; g.fillStyle = red; g.font = f11(24, true); g.fillText(W.name, w / 2, 70);
+    g.fillStyle = ink; g.font = f11(48, true); g.fillText('수 료 증', w / 2, 126);
+    g.fillStyle = ink; g.fillRect(60, 160, 144, 144); g.fillStyle = '#86b6c9'; g.fillRect(66, 166, 132, 132);
+    if (faces[who.id]) { const im = new Image(); im.onload = () => { g.imageSmoothingEnabled = false; g.drawImage(im, 66, 166, 132, 132); }; im.src = faces[who.id]; }
+    else { g.fillStyle = who.color; g.fillRect(96, 196, 72, 72); }
+    g.textAlign = 'left'; g.fillStyle = '#7a6a52'; g.font = f11(12); g.fillText('이름', 236, 176);
+    g.fillStyle = name ? ink : '#c9b98f'; g.font = f11(36, true); g.fillText(name || '이름을 적어 보세요', 236, 220);
+    g.fillStyle = ink; g.fillRect(236, 232, 424, 3);
+    g.font = f14; g.fillStyle = ink;
+    ['위 사람은 ' + who.name + josa(who.name, '와', '과') + ' 함께 수학 섬을 여행하며', '여행지 ' + c.stampsAll + '곳의 도장 문제를 모두 풀었으므로', '이 증서를 드립니다.'].forEach((t, i) => g.fillText(t, 236, 264 + i * 24));
+    W.places.filter(UI.hasQuiz).forEach((p, i) => {
+      const x = 60 + i * 42, y = 336; g.fillStyle = ink; g.fillRect(x, y, 34, 34); g.fillStyle = p.color; g.fillRect(x + 3, y + 3, 28, 28);
+      g.fillStyle = '#fff'; g.font = f11(12, true); g.textAlign = 'center'; g.fillText('★', x + 17, y + 22);
+    });
+    const d = new Date();
+    g.textAlign = 'right'; g.fillStyle = ink; g.font = f14; g.fillText(d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일', 660, 404);
+    g.font = f11(24, true); g.fillText(W.owner, 660, 440);
+    g.save(); g.translate(124, 420); g.rotate(-.14); g.fillStyle = red; g.fillRect(-64, -24, 128, 48); g.fillStyle = paper; g.fillRect(-60, -20, 120, 40); g.fillStyle = red; g.fillRect(-56, -16, 112, 2); g.fillRect(-56, 14, 112, 2);
+    g.font = f11(12, true); g.textAlign = 'center'; g.fillText('★ 참 잘했어요 ★', 0, 5); g.restore();
+  }
+  UI.finale = () => {
+    if (!complete() || certOn || viewerOpen) return;
+    certOn = true; certEl.hidden = false; certEl.setAttribute('aria-hidden', 'false'); UI.panel(false);
+    if (UI.onPause) UI.onPause(true);
+    drawCert(); if (document.fonts && document.fonts.load) document.fonts.load('700 48px Galmuri11', '수료증').then(drawCert, () => {});
+    SFX.play('fanfare'); $('certName').focus();
+  };
+  function closeCert() { if (!certOn) return; certOn = false; certEl.hidden = true; certEl.setAttribute('aria-hidden', 'true'); if (UI.onPause) UI.onPause(false); $('scene').focus(); }
+  $('certName').addEventListener('input', drawCert);
+  $('certX').addEventListener('click', closeCert);
+  certEl.addEventListener('click', e => { if (e.target === certEl) closeCert(); });
+  $('certBtn').addEventListener('click', () => UI.finale());
+  $('certSave').addEventListener('click', () => certCv.toBlob(b => {
+    if (!b) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = '수학-섬-여행-수료증.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }));
+
+  /* ── 교사용: 어느 섬을 열어 둘지 (비밀번호) ── */
+  const G = window.GATE, teachEl = $('teach');
+  let teachOn = false;
+  UI.teachOpen = () => teachOn;
+  const picked = () => G.tidy([...teachEl.querySelectorAll('#teachList input:checked')].map(i => i.value));
+  function teachShow() {
+    const list = picked(), lost = G.stranded(list), name = id => (W.islands.find(i => i.id === id) || {}).name || id;
+    $('teachWarn').textContent = lost.length ? '! ' + lost.map(name).join(', ') + ' — 가는 길에 있는 섬이 닫혀 있어서 건너갈 수 없어요.' : '';
+    $('teachUrl').value = G.link(list); $('teachLine').value = G.line(list);
+  }
+  function teachOpen() {
+    teachOn = true; teachEl.hidden = false; teachEl.setAttribute('aria-hidden', 'false'); UI.panel(false);
+    if (UI.onPause) UI.onPause(true);
+    $('teachLock').hidden = false; $('teachBody').hidden = true; $('teachMsg').textContent = ''; $('teachPw').value = ''; $('teachPw').focus();
+  }
+  function teachClose() { if (!teachOn) return; teachOn = false; teachEl.hidden = true; teachEl.setAttribute('aria-hidden', 'true'); if (UI.onPause) UI.onPause(false); $('scene').focus(); }
+  $('teachBtn').addEventListener('click', teachOpen);
+  $('teachX').addEventListener('click', teachClose);
+  teachEl.addEventListener('click', e => { if (e.target === teachEl) teachClose(); });
+  $('teachLock').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!G.check($('teachPw').value)) { $('teachMsg').textContent = '비밀번호가 맞지 않아요.'; $('teachPw').select(); SFX.play('wrong'); return; }
+    $('teachLock').hidden = true; $('teachBody').hidden = false;
+    $('teachFrom').textContent = { link: '지금은 주소에 적힌 설정으로 열려 있어요.', device: '지금은 이 기기에 저장한 설정으로 열려 있어요.', default: '지금은 처음 설정(data/world.js) 그대로예요.' }[G.from];
+    $('teachList').innerHTML = W.islands.map((i, k) => `<li><label><input type="checkbox" value="${esc(i.id)}" ${G.open.includes(i.id) ? 'checked' : ''} ${k ? '' : 'disabled'}> <b>${esc(i.name)}</b></label></li>`).join('');
+    teachShow(); $('teachList').querySelector('input:not(:disabled)').focus();
+  });
+  $('teachList').addEventListener('change', teachShow);
+  $('teachApply').addEventListener('click', () => { G.save(picked()); location.href = location.pathname; });
+  $('teachDefault').addEventListener('click', () => { G.clear(); location.href = location.pathname; });
+  const copy = (id, msg) => { const el = $(id); el.select(); const done = () => UI.toast(msg); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(el.value).then(done, () => { document.execCommand('copy'); done(); }); else { document.execCommand('copy'); done(); } };
+  $('teachLink').addEventListener('click', () => copy('teachUrl', '학생용 주소를 복사했어요.'));
+  $('teachLineBtn').addEventListener('click', () => copy('teachLine', 'open 줄을 복사했어요.'));
+  $('teachNewBtn').addEventListener('click', () => { const v = $('teachNew').value; if (v.length < 4) { UI.toast('네 글자 이상으로 정해 주세요.'); return; } $('teachHash').value = 'teacher: { pass: "' + G.sha(v) + '" },'; $('teachHash').hidden = false; copy('teachHash', '암호 글자를 복사했어요. data/world.js 의 teacher 줄에 붙여 넣으세요.'); });
+
+  /* ── 소리 단추 ── */
+  const soundBtn = $('soundBtn');
+  function showSound() { soundBtn.setAttribute('aria-pressed', String(SFX.on())); soundBtn.textContent = SFX.on() ? '♪ 소리 켬' : '♪ 소리 끔'; }
+  soundBtn.addEventListener('click', () => { SFX.set(!SFX.on()); showSound(); if (SFX.on()) SFX.start(); });
+  showSound();
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button')) SFX.play('click'); }, true);
+
+  /* ── 시작 화면 ── */
+  const intro = $('intro');
+  UI.start = () => { SFX.start(); intro.classList.add('gone'); intro.setAttribute('aria-hidden', 'true'); $('scene').focus(); };
+  UI.ready = () => { UI.has3d = true; renderPanel(); const b = $('startBtn'); b.disabled = false; b.textContent = '▶ 여행 떠나기'; b.focus(); };
+  UI.no3d = why => {
+    $('startBtn').hidden = true; $('introState').textContent = why || '이 기기에서는 3D 지도를 열 수 없어요. 목록으로 모든 곳을 열 수 있습니다.';
+    for (const id of ['mapBtn', 'hint', 'acornChip', 'mini', 'quest', 'charBox', 'charBox2']) $(id).hidden = true;
+  };
+  $('startBtn').addEventListener('click', UI.start);
+  $('listBtn').addEventListener('click', () => { UI.start(); UI.panel(true); });
+
+  $('introTitle').textContent = W.name; $('homeLink').href = W.home;
+  renderChars();
+  document.addEventListener('keydown', e => {
+    if (certOn) { e.stopPropagation(); if (e.key === 'Escape') closeCert(); return; }
+    if (teachOn) { e.stopPropagation(); if (e.key === 'Escape') teachClose(); return; }   // 이름을 적는 동안에도 캐릭터가 움직이지 않게
+    if (qz) {                                   // 문제 창이 떠 있는 동안에는 캐릭터가 움직이지 않게
+      e.stopPropagation();
+      if (e.key === 'Escape') closeQuiz();
+      else if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) choose(+e.key - 1);
+      return;
+    }
+    if (e.key !== 'Escape') return;
+    if (viewerOpen) UI.closeViewer(); else if (panelOpen) UI.panel(false);
+  });
+  renderPanel();
+
+  // 3D 가 끝내 뜨지 않으면(라이브러리를 못 받았을 때) 목록만으로 쓰게 하기
+  setTimeout(() => { if (!UI.has3d && !UI.failed) UI.no3d('3D 지도를 불러오지 못했어요. 목록으로 모든 곳을 열 수 있습니다.'); }, 12000);
+})();
