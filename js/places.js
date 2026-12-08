@@ -1244,4 +1244,184 @@ function aquarium(p, c) {
   return api;
 }
 
-export const builders = { house, cabin, school, lab, observatory, workshop, library, galton, dice, interest, cycloid, aquarium };
+/* ───────── 과목 섬의 첫 체험물 넷: 포물선 분수대 · 함수 기계 · 접선 언덕 · 경사하강법 골짜기 ─────────
+   곡선은 얇은 기둥을 붙여 세운 언덕(ridge)과 그 위를 따라가는 밝은 줄(curveTube)로 그리고, 안내판은 다른 체험물처럼 짙은 판에 씀 */
+function ridge(u0, u1, n, X, Y, depth, c0, c1) {
+  const parts = [], du = (u1 - u0) / n, w = Math.abs(X(u0 + du) - X(u0));
+  for (let k = 0; k < n; k++) { const u = u0 + (k + .5) * du, h = Math.max(.1, Y(u)); parts.push([G.box(w + .02, h, depth), k % 2 ? c0 : c1, [X(u), h / 2, 0]]); }
+  return baked(parts);
+}
+function curveTube(X, Y, u0, u1, z, color, r = .07) {
+  const pts = []; for (let k = 0; k <= 48; k++) { const u = u0 + (u1 - u0) * k / 48; pts.push(V(X(u), Y(u), z)); }
+  return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, r, 6), new THREE.MeshBasicMaterial({ color }));
+}
+const ball = (r, color, x = 0, y = 0, z = 0) => mesh(new THREE.SphereGeometry(r, 14, 10), color, x, y, z);
+const signHead = (q, w, h, title) => { q.fillStyle = INK; q.fillRect(0, 0, w, h); q.textBaseline = 'top'; q.textAlign = 'left'; q.fillStyle = LIME; q.font = `700 24px ${FONT}`; q.fillText(title, 28, 22); };
+const DIM = 'rgba(251,247,238,.75)';
+
+/* 포물선 분수대 (공통수학1): 물줄기 y = −x² + 4 와 가로줄 y = m 이 만나는 점의 개수 = 이차방정식의 판별식 */
+function fountain(p) {
+  const g = new THREE.Group(), SX = 1.5, SY = .85, Y0 = .75, ms = [0, 3, 4, 5], N = 30;
+  const X = u => u * SX, Y = u => Y0 + SY * (4 - u * u), yOf = m => Y0 + SY * m;
+  let mi = 1, t = 0;
+  g.add(Cyl(4.2, 4.4, .7, '#b9b2a4', 0, 0, 0, 24), Cyl(3.8, 3.8, .1, '#6fc3df', 0, .66, 0, 24), curveTube(X, Y, -2, 2, 0, '#bfe6f7', .06));
+  for (const sx of [-1, 1]) {
+    g.add(Cyl(.2, .28, .45, '#7d776b', sx * 2 * SX, .7, 0, 8), Cyl(.12, .16, 6.2, WOOD, sx * 5, 0, 0, 6));
+    lantern(g, sx * 5, 6.5, 0, '#ffd27a', 1.1);
+  }
+  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(.2, 8, 6), M('#f4fcff'), N), m4 = new THREE.Matrix4();
+  drops.frustumCulled = false; g.add(drops);
+  const rope = mesh(new THREE.BoxGeometry(10, .12, .12), '#d2553f', 0, yOf(ms[mi]), 0); g.add(rope);
+  const marks = [0, 1].map(() => { const b = ball(.28, '#ffd23e'); const s = glow('#ffd27a', 1.6, .5); b.add(s); g.add(b); return b; });
+  const top = tag(['y = −x² + 4'], '#2f6f9f'); top.position.set(-2.9, 3.3, 0); g.add(top);
+
+  const drawSign = (q, w, h) => {
+    const m = ms[mi], D = 16 - 4 * m, n = D > 0 ? 2 : D === 0 ? 1 : 0;
+    signHead(q, w, h, '포물선 y = −x² + 4 와 직선 y = ' + m);
+    q.fillStyle = PAPER; q.font = `800 56px ${FONT}`; q.fillText(n ? '만나는 점 ' + n + '개' : '만나지 않음', 28, 56);
+    q.font = `600 25px ${FONT}`; q.fillStyle = DIM;
+    q.fillText('−x² + 4 = ' + m + '  →  ' + (m < 4 ? 'x² − ' + (4 - m) : m === 4 ? 'x²' : 'x² + ' + (m - 4)) + ' = 0', 28, 146);
+    q.fillText('판별식 D = ' + D + (D > 0 ? ' > 0' : D === 0 ? '' : ' < 0') + '   ' + (m < 4 ? 'x = ±' + Math.sqrt(4 - m) : m === 4 ? 'x = 0' : ''), 28, 186);
+    q.fillStyle = LIME; q.font = `600 24px ${FONT}`;
+    q.fillText(D > 0 ? '서로 다른 두 실근 → 두 점에서 만남' : D === 0 ? '중근 → 한 점에서 접함' : '실근이 없음 → 만나지 않음', 28, h - 54);
+  };
+  const tex = canvasTex(640, 372, drawSign);
+  g.add(signBoard(4.9, 2.85, tex, -6.9, 3.1, -1.6, .4));
+  return {
+    group: g, screen: tex, circles: [[0, 0, 4.4], [-5, 0, .3], [5, 0, .3], [-6.9, -1.6, 1.2]], entry: [0, 5.6], radius: 6, labelAt: [0, 7.6, 0], keep: 9,
+    actions: [{ label: () => '줄 높이 바꾸기 (지금 y = ' + ms[mi] + ')', run: () => { mi = (mi + 1) % ms.length; redraw(tex, drawSign); } }],
+    update(dt) {
+      t += dt;
+      for (let i = 0; i < N; i++) { const u = -2 + 4 * ((t * .3 + i / N) % 1); m4.makeTranslation(X(u), Y(u), ((i * 7) % 5 - 2) * .03); drops.setMatrixAt(i, m4); }
+      drops.instanceMatrix.needsUpdate = true;
+      const k = Math.min(1, dt * 6), m = ms[mi], r = m < 4 ? Math.sqrt(4 - m) : 0;
+      rope.position.y = lerp(rope.position.y, yOf(m), k);
+      marks.forEach((b, i) => { b.visible = m <= 4 && !(m === 4 && i); b.position.set(lerp(b.position.x, (i ? 1 : -1) * X(r), k), rope.position.y, 0); });
+    }
+  };
+}
+
+/* 함수 기계 (공통수학2): 두 기계 f, g 를 지나는 순서를 바꾸면 결과가 달라짐 — 합성함수 */
+function machine(p) {
+  const g = new THREE.Group(), SLOT = [-2.7, 2.7], T = 5.2;
+  const F = { key: 'f', title: 'f(x) = 2x', sub: '두 배로', fn: x => 2 * x, color: '#e8843c', lite: '#ffc08a' };
+  const H = { key: 'g', title: 'g(x) = x + 3', sub: '3 을 더해', fn: x => x + 3, color: '#3f8fc0', lite: '#9fd0ff' };
+  let order = [F, H], x = 1, t = 0, rows = [], shown = null;
+  g.add(B(13.8, .55, 1.9, '#55504a', 0, 0, 0), B(13.4, .16, 1.5, '#2f2b28', 0, .55, 0), Cyl(1, .45, 1, '#a39d90', -6.3, 2.3, 0, 10), B(.9, 1.6, 1.7, '#8f8a7e', 6.45, .7, 0));
+  [F, H].forEach((m, i) => {
+    const o = new THREE.Group();
+    o.add(RB(2.7, 2.9, 2.3, m.color, 0, .7, 0, .25), B(2.9, .25, 2.5, shade(m.color, -.16), 0, .7, 0), B(1.5, 1, .08, '#2c2622', 0, 1.7, 1.17), Cyl(.28, .34, .9, shade(m.color, -.12), .7, 3.6, -.4, 8));
+    const lb = tag([m.title], m.color); lb.position.set(0, 3.95, 0); o.add(lb);
+    o.position.x = SLOT[i]; m.o = o; g.add(o);
+  });
+  const drawNum = (q, w, h) => { q.fillStyle = PAPER; q.fillRect(0, 0, w, h); q.strokeStyle = INK; q.lineWidth = 8; q.strokeRect(4, 4, w - 8, h - 8); q.fillStyle = INK; q.font = `800 64px ${FONT}`; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(String(shown == null ? '' : shown), w / 2, h / 2 + 4); };
+  const numTex = canvasTex(128, 96, drawNum);
+  const bl = ball(.42, '#fff3c4', -6.3, 1.13, 0), nb = board(1.25, .94, numTex); nb.position.set(0, 1.2, 0); bl.add(nb); g.add(bl);
+
+  const drawSign = (q, w, h) => {
+    const fg = order[0] === F, c = [28, 200, 410];
+    signHead(q, w, h, '합성함수 · 기계를 지나는 순서');
+    q.fillStyle = PAPER; q.font = `800 46px ${FONT}`; q.fillText(fg ? '(g ∘ f)(x) = 2x + 3' : '(f ∘ g)(x) = 2(x + 3)', 28, 58);
+    q.font = `600 22px ${FONT}`; q.fillStyle = 'rgba(251,247,238,.6)';
+    q.fillText('넣은 수 x', c[0], 132); q.fillText(order[0].key + ' 를 지나면', c[1], 132); q.fillText(order[1].key + ' 까지 지나면', c[2], 132);
+    q.font = `700 26px ${FONT}`;
+    rows.forEach((r, i) => { const y = 166 + i * 33; q.fillStyle = PAPER; q.fillText(String(r[0]), c[0], y); q.fillStyle = order[0].lite; q.fillText(String(r[1]), c[1], y); q.fillStyle = order[1].lite; q.fillText(String(r[2]), c[2], y); });
+    q.fillStyle = LIME; q.font = `600 23px ${FONT}`; q.fillText(order[0].key + ' 먼저, 그다음 ' + order[1].key + ' · 순서를 바꾸면 결과가 달라져요', 28, h - 50);
+  };
+  const tex = canvasTex(640, 372, drawSign);
+  g.add(signBoard(5.4, 3.14, tex, 0, 4.2, -3.6));
+  return {
+    group: g, screen: tex, boxes: [[-6.95, -1.05, 6.95, 1.05], [-3, -3.95, 3, -3.35]], entry: [0, 2.7], radius: 5.5, labelAt: [0, 7.4, -3.6], keep: 9,
+    actions: [{ label: () => '기계 순서 바꾸기 (지금 ' + order[0].key + ' 먼저)', run: () => { order.reverse(); rows = []; x = 1; t = 0; redraw(tex, drawSign); } }],
+    update(dt, s) {
+      const k = Math.min(1, dt * 5);
+      order.forEach((m, i) => { m.o.position.x = lerp(m.o.position.x, SLOT[i], k); });
+      if (s.dist > 60) return;
+      t += dt;
+      if (t >= T + .6) { const a = order[0].fn(x); rows.push([x, a, order[1].fn(a)]); if (rows.length > 4) rows.shift(); x = x % 4 + 1; t = 0; redraw(tex, drawSign); }
+      const bx = -6.3 + 12.2 * Math.min(1, t / T), a = order[0].fn(x), v = bx < SLOT[0] ? x : bx < SLOT[1] ? a : order[1].fn(a);
+      bl.position.x = bx; bl.visible = t < T && Math.abs(bx - SLOT[0]) > 1.4 && Math.abs(bx - SLOT[1]) > 1.4;
+      if (v !== shown) { shown = v; redraw(numTex, drawNum); }
+    }
+  };
+}
+
+/* 접선 언덕 (미적분Ⅰ): 곡선 위 두 점 A, B 를 지나는 직선 — B 가 A 로 다가가면 접선이 됨 (평균변화율 → 미분계수) */
+function tangent(p) {
+  const g = new THREE.Group(), SX = 2, SY = .7, Y0 = .5, A = 2, hs = [2, 1, .5, .1];
+  const X = x => (x - 2.5) * SX, Y = x => Y0 + x * x / 4 * SY;
+  let hi = 0, h = hs[0];
+  g.add(B(10.6, .3, 1.7, '#8f8a7e', 0, 0, 0), ridge(0, 5, 40, X, Y, 1.3, '#7fb069', '#74a55f'), curveTube(X, Y, 0, 5, .68, '#fff3c4'));
+  const pa = ball(.32, '#d2553f', X(A), Y(A), .75), pb = ball(.32, '#3f8fc0', X(A + h), Y(A + h), .75);
+  const ta = tag(['A (2, 1)'], '#b8432f'); ta.position.set(0, .6, 0); pa.add(ta);
+  const lg = new THREE.BoxGeometry(8.7, .16, .12); lg.translate(2.15, 0, 0);
+  const line = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: '#d2553f' })); line.position.set(X(A), Y(A), .72);
+  g.add(pa, pb, line);
+
+  const drawSign = (q, w, hh) => {
+    signHead(q, w, hh, '접선 언덕 · 두 점 A, B 를 지나는 직선');
+    q.fillStyle = PAPER; q.font = `800 54px ${FONT}`; q.fillText('기울기 ' + (1 + hs[hi] / 4), 28, 56);
+    q.font = `600 24px ${FONT}`; q.fillStyle = DIM; mathText(q, 'f(x) = {x²/4} 위의 A(2, 1) 과 x = 2 + h 인 점 B', 28, 160);
+    hs.forEach((v, i) => { const xx = 28 + i * 150; q.fillStyle = i === hi ? LIME : 'rgba(251,247,238,.5)'; q.font = `600 21px ${FONT}`; q.fillText('h = ' + v, xx, 200); q.font = `700 28px ${FONT}`; q.fillText(String(1 + v / 4), xx, 228); });
+    q.fillStyle = LIME; q.font = `600 23px ${FONT}`; q.fillText('h → 0 이면 기울기 → 1 = f′(2) : 접선의 기울기', 28, hh - 50);
+  };
+  const tex = canvasTex(640, 372, drawSign);
+  g.add(signBoard(4.9, 2.85, tex, 8.4, 3.1, .4, -.3));
+  return {
+    group: g, screen: tex, boxes: [[-5.4, -.9, 5.4, .9]], circles: [[8.4, .4, 1.2]], entry: [0, 2.6], radius: 5.5, labelAt: [0, 6.7, 0], keep: 9,
+    actions: [{ label: () => '점 B 를 A 쪽으로 (지금 h = ' + hs[hi] + ')', run: () => { hi = (hi + 1) % hs.length; redraw(tex, drawSign); } }],
+    update(dt) {
+      h = lerp(h, hs[hi], Math.min(1, dt * 4));
+      pb.position.set(X(A + h), Y(A + h), .75);
+      line.rotation.z = Math.atan2(Y(A + h) - Y(A), X(A + h) - X(A));
+    }
+  };
+}
+
+/* 경사하강법 골짜기 (인공지능 수학): 공이 기울기의 반대쪽으로 (학습률 × 기울기)만큼씩 옮겨 가며 손실의 바닥을 찾음 */
+function descent(p) {
+  const g = new THREE.Group(), SX = 1.7, SY = .5, Y0 = .6, etas = [.1, .5, .9, 1.1], W0 = 5.6;
+  const X = w => (w - 3) * SX, Y = w => Y0 + (w - 3) * (w - 3) * SY, clampW = w => Math.max(-.25, Math.min(6.25, w));
+  const fx = v => { const t = v.toFixed(2); return t === '-0.00' ? '0.00' : t; };
+  let ei = 0, w = W0, wd = W0, n = 0, wait = 1, done = false;
+  const hist = [];
+  g.add(B(10.6, .3, 1.7, '#3f4658', 0, 0, 0), ridge(0, 6, 48, X, Y, 1.3, '#5d6f93', '#536586'), curveTube(X, Y, 0, 6, .68, LIME));
+  const bl = ball(.36, '#ffd23e'); bl.add(glow('#ffd27a', 2, .5)); g.add(bl);
+  const dots = []; for (let i = 0; i < 6; i++) { const d = ball(.14, '#fff3c4'); d.visible = false; dots.push(d); g.add(d); }
+  const tm = tag(['바닥 w = 3'], '#5f8a2e'); tm.position.set(0, 0, 1.9); g.add(tm);
+
+  const drawSign = (q, W_, H_) => {
+    const far = Math.abs(w - 3), out = far > 3.25;
+    signHead(q, W_, H_, '경사하강법 · 손실 L(w) = (w − 3)²');
+    q.fillStyle = PAPER; q.font = `800 54px ${FONT}`; q.fillText('학습률 ' + etas[ei], 28, 56);
+    q.font = `600 25px ${FONT}`; q.textAlign = 'right'; q.fillText(n + '걸음', W_ - 28, 72); q.textAlign = 'left';
+    q.fillStyle = DIM; q.fillText('w = ' + fx(w), 28, 140); q.fillText('기울기 2(w − 3) = ' + fx(2 * (w - 3)), 28, 176); q.fillText('손실 L = ' + fx(far * far), 28, 212);
+    q.fillStyle = 'rgba(251,247,238,.55)'; q.font = `500 21px ${FONT}`; q.fillText('새 w = w − (학습률) × (기울기)', 28, 256);
+    q.fillStyle = out ? '#ff8a6b' : LIME; q.font = `600 23px ${FONT}`;
+    q.fillText(out ? '골짜기 밖으로 튕겨 나갔어요 (발산)' : ['조금씩 천천히 바닥으로 내려가요', '이 골짜기에서는 한 걸음에 바닥!', '바닥을 넘나들며 조금씩 가까워져요', '걸음이 너무 커서 점점 멀어져요'][ei], 28, H_ - 50);
+  };
+  const tex = canvasTex(640, 372, drawSign);
+  g.add(signBoard(4.9, 2.85, tex, 8.4, 3.1, .4, -.3));
+  const reset = () => { w = W0; n = 0; done = false; wait = 1; hist.length = 0; redraw(tex, drawSign); };
+  return {
+    group: g, screen: tex, boxes: [[-5.4, -.9, 5.4, .9]], circles: [[8.4, .4, 1.2]], entry: [0, 2.6], radius: 5.5, labelAt: [0, 6.9, 0], keep: 9,
+    actions: [
+      { label: () => '학습률 바꾸기 (지금 ' + etas[ei] + ')', run: () => { ei = (ei + 1) % etas.length; reset(); } },
+      { label: '공 다시 놓기', run: reset }
+    ],
+    update(dt, s) {
+      wd = lerp(wd, clampW(w), Math.min(1, dt * 7));
+      bl.position.set(X(wd), Y(wd) + .36, .72);
+      dots.forEach((d, i) => { const v = hist[hist.length - 1 - i]; d.visible = v != null; if (v != null) d.position.set(X(v), Y(v) + .14, .72); });
+      if (!s.focused) return;
+      wait -= dt; if (wait > 0) return;
+      if (done) { reset(); return; }
+      hist.push(clampW(w)); w -= etas[ei] * 2 * (w - 3); n++;
+      const far = Math.abs(w - 3);
+      if (far < .02 || far > 3.25 || n >= 16) { done = true; wait = 2.4; } else wait = .6;
+      redraw(tex, drawSign);
+    }
+  };
+}
+
+export const builders = { house, cabin, school, lab, observatory, workshop, library, galton, dice, interest, cycloid, aquarium, fountain, machine, tangent, descent };
