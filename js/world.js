@@ -346,7 +346,7 @@ async function main() {
 
     const lb = label(p.name, (p.subject || '') + (locked ? ' · 준비 중' : ''), p.color);
     if (b.labelAt) { const w = world(b.labelAt[0], b.labelAt[2]); lb.position.set(w[0], b.labelAt[1], w[1]); } else lb.position.set(p.at[0], b.labelY || 8, p.at[1]);
-    lb.userData.pri = true; lb.userData.place = quiz ? p.id : null;
+    lb.userData.pri = true; lb.userData.place = quiz ? p.id : null; lb.userData.go = p.id;
     scene.add(lb);
     built[p.id] = { p, b, entry, local, world, card: placeItems[0], lb };
     if (b.update) updaters.push(built[p.id]);
@@ -405,7 +405,7 @@ async function main() {
   for (const i of ISL) {
     const gp = i.group || '';
     const t = i.open ? tag(gp ? [gp, i.name] : [i.name], GCOL[gp.slice(0, 2)] || '#54382f') : tag([i.name, (gp ? gp.split(' · ')[0] + ' · ' : '') + '준비 중'], '#8c7b72');
-    t.position.set(i.x, 1, i.z + i.r - 1); t.userData.mapOnly = true; t.userData.isl = i.open ? 1 : 2; scene.add(t);
+    t.position.set(i.x, 1, i.z + i.r - 1); t.userData.mapOnly = true; t.userData.isl = i.open ? 1 : 2; t.userData.islId = i.id; scene.add(t);
   }
 
   /* ── 섬마다 큰 상징물: 장소·길과 겹치지 않는 가장 한적한 자리에 세움 ── */
@@ -471,7 +471,14 @@ async function main() {
     page(); ctxKey = ctx();
     if (ask) {                                               // 들어줄 부탁이 있으면 머리 위에 느낌표
       const b = tag(['!'], '#d1493f'); b.position.set(x, 5.5, z); scene.add(b);
-      it.quest = () => { const s = UI.questOf(qid), p = UI.questProg(v); b.visible = s === 0 || (s === 1 && p[0] >= p[1]); }; it.quest();
+      let ready = null;                                      // 부탁받은 일을 막 해낸 순간: 효과음과 알림 (처음 열 때 이미 해 둔 것은 조용히)
+      it.quest = () => {
+        const s = UI.questOf(qid), p = UI.questProg(v), now = s === 1 && p[0] >= p[1];
+        b.visible = s === 0 || now;
+        if (now && ready === false) { SFX.play('mission'); emote(null, 'spark', 1.8); UI.toast(v.name + '의 부탁을 해냈어요! 돌아가서 알려 주세요'); }
+        ready = now;
+      };
+      it.quest();
     }
     items.push(it); c.kid.userData.item = it; pickRoots.push(c.kid);
     it.who = { c, x, z, ph: x * .7 + z, wave: 0 }; npcs.push(it.who);
@@ -711,6 +718,8 @@ async function main() {
       el.innerHTML = h.lines.map((l, k) => h.lines.length > 1 && (k === 0) === (o.userData.isl === 1) ? '<small>' + esc(l) + '</small>' : '<b>' + esc(l) + '</b>').join('');
     }
     else { el.className = 'wl tag'; el.style.setProperty('--c', h.color); el.innerHTML = h.lines.map(esc).join('<br>'); }
+    if (o.userData.go) { el.dataset.go = o.userData.go; el.title = h.title; }        // 지도에서 누르면 그 장소로 감
+    if (o.userData.islId) el.dataset.isl = o.userData.islId;                         // 지도에서 누르면 그 섬을 크게
     el.style.display = 'none'; layer.appendChild(el);
     tags.push({ o, el, on: false, off: 0, offx: 0, x: 0, y: 0, pri: !!o.userData.pri, mapOnly: !!o.userData.mapOnly, wide: !!o.userData.wide, place: o.userData.place });
   });
@@ -799,14 +808,40 @@ async function main() {
   }
 
   /* ── 지도 ── */
-  const bb = ISL.reduce((b, i) => [Math.min(b[0], i.x - i.r), Math.max(b[1], i.x + i.r), Math.min(b[2], i.z - i.r), Math.max(b[3], i.z + i.r)], [1e9, -1e9, 1e9, -1e9]);
+  const bb = [...ISL.map(i => [i.x, i.z, i.r]), ...W.places.map(p => [p.at[0], p.at[1], 8])]          // 섬과, 바다 위 장소(수족관 부두)까지 들어오게
+    .reduce((b, [x, z, r]) => [Math.min(b[0], x - r), Math.max(b[1], x + r), Math.min(b[2], z - r), Math.max(b[3], z + r)], [1e9, -1e9, 1e9, -1e9]);
   bb[2] -= 10;                                             // 지도 위쪽(북쪽)에는 단추와 이름표가 놓일 자리를 더 둠
+  bb[3] += 16;                                            // 아래쪽에는 안내 띠가 덮는 만큼
   const MC = [(bb[0] + bb[1]) / 2, (bb[2] + bb[3]) / 2], HX = (bb[1] - bb[0]) / 2 + 9, HZ = (bb[3] - bb[2]) / 2 + 9, MAP_PITCH = 1.12;
   let linksOn = false;
   function setLinks(on) { linksOn = on; $('linkBtn').setAttribute('aria-pressed', String(on)); laid = false; for (const t of tags) t.off = t.offx = 0; }
   $('linkBtn').addEventListener('click', () => { setLinks(!linksOn); canvas.focus(); });
+  /* 지도 확대·옮기기: mapZ 배(1 = 섬 전체), pan = 가운데에서 옮긴 만큼(땅 칸). 끝 T 는 가려는 값, 화면은 부드럽게 따라감 */
+  let mapZ = 1, mapZT = 1, far = true;
+  const pan = [0, 0], panT = [0, 0], ZMAX = 4, FAR_Z = 1.45;
+  const mapBase = () => Math.max(2 * HZ * Math.sin(MAP_PITCH) + 26, 2 * HX / (innerWidth / innerHeight));     // 섬 전체가 들어오는 화면 높이
+  function clampPan() {
+    const vh = mapBase() / mapZT, hx = Math.max(0, HX - vh * innerWidth / innerHeight / 2), hz = Math.max(0, HZ - vh / 2 / Math.sin(MAP_PITCH));
+    panT[0] = clamp(panT[0], -hx, hx); panT[1] = clamp(panT[1], -hz, hz);
+  }
+  function zoomMap(z, at) {                               // at: 그 자리가 화면에서 움직이지 않게 확대 (없으면 가운데)
+    const z1 = clamp(z, 1, ZMAX), f = z1 / mapZT;
+    if (at) { const cx = MC[0] + panT[0], cz = MC[1] + panT[1]; panT[0] = at[0] - (at[0] - cx) / f - MC[0]; panT[1] = at[1] - (at[1] - cz) / f - MC[1]; }
+    mapZT = z1; clampPan();
+  }
+  function focusIsland(id) { const i = isl(id); if (!i) return; mapZT = Math.max(mapZT, 2.6); panT[0] = i.x - MC[0]; panT[1] = i.z - MC[1]; clampPan(); SFX.play('click'); }
+  const tagAt = (cx, cy) => {                             // 지도에서 누른 자리에 있는 이름표 (장소 먼저)
+    let hit = null;
+    for (const t of tags) {
+      if (!t.on || !(t.el.dataset.go || t.el.dataset.isl)) continue;
+      const r = t.el.getBoundingClientRect();
+      if (cx >= r.left - 3 && cx <= r.right + 3 && cy >= r.top - 3 && cy <= r.bottom + 3 && (!hit || (t.el.dataset.go && !hit.dataset.go))) hit = t.el;
+    }
+    return hit;
+  };
   function setMap(on) {
     if (on !== mapOn) SFX.play('map');
+    if (on && !mapOn) { mapZ = mapZT = 1; pan[0] = pan[1] = panT[0] = panT[1] = 0; laid = false; }
     mapOn = on; $('mapBtn').setAttribute('aria-pressed', String(on)); $('mapNote').hidden = !on; document.body.classList.toggle('mapping', on);
     target = null; marker.visible = false; shadowBox(on ? Math.max(130, HX + 20, HZ + 20) : 40);
     renderPrompt();
@@ -820,6 +855,8 @@ async function main() {
   }
   UI.onTravel = id => { if (!started()) UI.start(); travel(id); };
   $('mapBtn').addEventListener('click', () => { setMap(!mapOn); canvas.focus(); });
+  $('mapIn').addEventListener('click', () => { zoomMap(mapZT * 1.6); canvas.focus(); });
+  $('mapOut').addEventListener('click', () => { zoomMap(mapZT / 1.6); canvas.focus(); });
   $('sitBtn').addEventListener('click', () => { if (started() && !mapOn) sitHere(); canvas.focus(); });
   $('waveBtn').addEventListener('click', () => { doWave(); canvas.focus(); });
   $('snapBtn').addEventListener('click', () => { snap(); canvas.focus(); });
@@ -915,6 +952,8 @@ async function main() {
     if (k === 'm' && !e.repeat) setMap(!mapOn);
     if (k === 'c' && !e.repeat && mapOn) setLinks(!linksOn);
     if (k === 'escape' && mapOn) setMap(false);
+    if (mapOn && (k === '+' || k === '=')) zoomMap(mapZT * 1.6);
+    if (mapOn && (k === '-' || k === '_')) zoomMap(mapZT / 1.6);
   });
   addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
   addEventListener('blur', () => keys.clear());
@@ -927,7 +966,12 @@ async function main() {
     if (!started()) return;
     aim(cx, cy);
     if (riding && !mapOn) return;
-    if (mapOn) { if (ray.ray.intersectPlane(ground, hitV)) { const q = nearPlace(hitV.x, hitV.z, 16); if (q) travel(q.p.id); } return; }
+    if (mapOn) {
+      const el = tagAt(cx, cy);
+      if (el) { if (el.dataset.go) travel(el.dataset.go); else focusIsland(el.dataset.isl); return; }
+      if (ray.ray.intersectPlane(ground, hitV)) { const q = nearPlace(hitV.x, hitV.z, mapZ < FAR_Z ? 16 : 9); if (q) travel(q.p.id); }
+      return;
+    }
     $('hint').classList.add('off');
     const it = pickItem();
     if (it) { target = { x: it.x, z: it.z, it }; }
@@ -935,12 +979,13 @@ async function main() {
     else return;
     stuck = 0; marker.position.set(target.x, .14, target.z); marker.visible = !target.it;
   }
-  const ptr = new Map(); let dragDist = 0, pinch0 = 0, dist0 = 0, hoverT = 0;
+  const ptr = new Map(); let dragDist = 0, pinch0 = 0, dist0 = 0, z0 = 1, hoverT = 0;
   const pinch = () => { const [a, b] = [...ptr.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
+  const groundAt = (cx, cy) => { aim(cx, cy); return ray.ray.intersectPlane(ground, hitV) ? [hitV.x, hitV.z] : null; };
   canvas.addEventListener('pointerdown', e => {
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     ptr.set(e.pointerId, [e.clientX, e.clientY]);
-    if (ptr.size === 1) dragDist = 0; else if (ptr.size === 2) { pinch0 = pinch(); dist0 = cam.dist; dragDist = 99; }
+    if (ptr.size === 1) dragDist = 0; else if (ptr.size === 2) { pinch0 = pinch(); dist0 = cam.dist; z0 = mapZT; dragDist = 99; }
     canvas.focus();
   });
   canvas.addEventListener('pointermove', e => {
@@ -948,14 +993,21 @@ async function main() {
     if (!p) {                                           // 그냥 올려 둔 마우스: 누를 수 있는 곳이면 손가락 모양
       const now = performance.now(); if (now - hoverT < 90 || !started()) return; hoverT = now;
       aim(e.clientX, e.clientY);
-      canvas.classList.toggle('hot', mapOn ? !!(ray.ray.intersectPlane(ground, hitV) && nearPlace(hitV.x, hitV.z, 16)) : !!pickItem());
+      canvas.classList.toggle('hot', mapOn ? !!(tagAt(e.clientX, e.clientY) || (ray.ray.intersectPlane(ground, hitV) && nearPlace(hitV.x, hitV.z, mapZ < FAR_Z ? 16 : 9))) : !!pickItem());
       return;
     }
     const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
     if (ptr.size === 1) {
       dragDist += Math.abs(dx) + Math.abs(dy);
       if (dragDist > 8 && !mapOn) { cam.yaw -= dx * .006; cam.pitch = clamp(cam.pitch + dy * .004, .6, 1.3); canvas.classList.add('drag'); }
-    } else if (ptr.size === 2) cam.dist = clamp(dist0 * pinch0 / pinch(), 8, 40);
+      else if (dragDist > 8 && mapOn && mapZT > 1.01) {                                // 지도: 끌어서 옮기기 (확대했을 때만)
+        const wpp = mapBase() / mapZ / innerHeight;
+        panT[0] -= dx * wpp; panT[1] -= dy * wpp / Math.sin(MAP_PITCH); clampPan(); pan[0] = panT[0]; pan[1] = panT[1]; canvas.classList.add('drag');
+      }
+    } else if (ptr.size === 2) {
+      if (mapOn) { const [a, b] = [...ptr.values()]; zoomMap(z0 * pinch() / pinch0, groundAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)); }
+      else cam.dist = clamp(dist0 * pinch0 / pinch(), 8, 40);
+    }
   });
   const lift = e => {
     if (!ptr.has(e.pointerId)) return;
@@ -963,7 +1015,11 @@ async function main() {
     if (single && dragDist <= 8 && e.type === 'pointerup') click(e.clientX, e.clientY);
   };
   canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
-  canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist = clamp(cam.dist * Math.exp(e.deltaY * .0012), 8, 40); }, { passive: false });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (mapOn) zoomMap(mapZT * Math.exp(-e.deltaY * .0015), groundAt(e.clientX, e.clientY));
+    else cam.dist = clamp(cam.dist * Math.exp(e.deltaY * .0012), 8, 40);
+  }, { passive: false });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('resize', () => { resize(); laid = false; }); resize();
 
@@ -1174,11 +1230,19 @@ async function main() {
     // 카메라: 비스듬히 내려다보는 평행 투영. 점이 흔들리지 않게 격자에 맞추고, 남는 만큼은 화면을 밀어 줌
     mapT = clamp(mapT + (mapOn ? dt : -dt) * 1.8, 0, 1);
     const e = mapT * mapT * (3 - 2 * mapT), asp = innerWidth / innerHeight;
+    {                                                       // 지도 확대·옮기기를 부드럽게 따라감. 움직이면 이름표를 다시 펼쳐 놓음
+      const k = 1 - Math.exp(-dt * 10), z = lerp(mapZ, mapZT, k), px = lerp(pan[0], panT[0], k), pz = lerp(pan[1], panT[1], k);
+      if (Math.abs(z - mapZ) > 1e-3 || Math.abs(px - pan[0]) + Math.abs(pz - pan[1]) > 1e-2) laid = false;
+      mapZ = Math.abs(z - mapZT) < 1e-3 ? mapZT : z; pan[0] = px; pan[1] = pz;
+      mapC.set(MC[0] + pan[0], 0, MC[1] + pan[1]);
+      const f = mapOn && mapZ < FAR_Z;
+      if (f !== far) { far = f; document.body.classList.toggle('mapfar', f); laid = false; }
+    }
     look.lerp(watch ? tmp.set(watch[0], watch[1], watch[2]) : tmp.set(pl.x, 1.2 + (riding ? pl.y * (riding.walk ? 1 : .75) : 0), pl.z), 1 - Math.exp(-dt * (watch ? 5 : 9)));
     const vhBase = cam.dist * 1.25 * (inside ? .8 : 1) * (asp < .8 ? 1.25 : 1);
     vhNow = lerp(vhNow, vhBase * (watch ? clamp(watch[3] / (vhBase * asp), 1, 1.9) : 1), 1 - Math.exp(-dt * 4));      // 좁은 화면(휴대폰)에서는 살짝 물러나 미끄럼틀이 한눈에 들어오게
     cam.yaw = Math.atan2(Math.sin(cam.yaw), Math.cos(cam.yaw));
-    const yaw = cam.yaw * (1 - e), pitch = lerp(cam.pitch, MAP_PITCH, e), vh = lerp(vhNow, Math.max(2 * HZ * Math.sin(MAP_PITCH) + 26, 2 * HX / asp), e), cp = Math.cos(pitch);
+    const yaw = cam.yaw * (1 - e), pitch = lerp(cam.pitch, MAP_PITCH, e), vh = lerp(vhNow, mapBase() / mapZ, e), cp = Math.cos(pitch);
     tgt.lerpVectors(look, mapC, e);
     rise = lerp(rise, cur && !mapOn && !riding && !watch ? Math.min(.24, promptEl.offsetHeight / innerHeight * .36) : 0, 1 - Math.exp(-dt * 5));     // 대화창이 뜨면 그만큼 화면을 올려서 캐릭터가 가리지 않게
     const sp = Math.sin(pitch), ls = rise * vh * (1 - e);

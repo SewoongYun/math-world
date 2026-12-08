@@ -156,6 +156,12 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; background: var(--
 
 .map-note { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: center; }
 .map-note .btn { margin-bottom: 2px; }
+.map-note .zoom { display: flex; gap: 6px; }
+.map-note .zoom .btn { min-width: 34px; justify-content: center; font: 700 16px/1 var(--px); padding-top: 3px; }
+/* 지도: 섬 이름은 크게. 멀리서 볼 때(확대 전)는 장소 이름을 접고 「!」「★」 표시만 — 확대하면 펼쳐짐 */
+body.mapping .wl.tag.isl b { font-size: 14px; }
+body.mapping.mapfar .wl.plate span { display: none; }
+body.mapping.mapfar .wl.plate i { border-right: 0; height: 18px; }
 #soundBtn { margin-right: 6px; }
 .teach-card label { display: flex; align-items: center; gap: 8px; font: 12px/1.4 var(--px); }
 .teach-card input[type="password"], .teach-card input[type="text"] { min-width: 0; border: 3px solid var(--tan); border-image: var(--c0) 12 / 12px stretch; background: #fffaf0 padding-box; padding: 5px 8px 6px; font: 12px/1.4 var(--px); color: var(--ink); border-radius: 0; }
@@ -474,7 +480,7 @@ body.mapping .stick { display: none; }
   <div><kbd>Z</kbd> 앉기 · <kbd>X</kbd> 인사 · <kbd>P</kbd> 사진</div>
 </div>
 
-<div class="map-note frame" id="mapNote" hidden><span>가고 싶은 곳을 누르면 그 앞으로 갑니다</span><button class="btn sm" id="linkBtn" type="button" aria-pressed="false"><kbd>C</kbd>이어진 개념 보기</button></div>
+<div class="map-note frame" id="mapNote" hidden><span>섬 이름을 누르면 크게 · 장소를 누르면 그 앞으로</span><span class="zoom"><button class="btn sm" id="mapOut" type="button" aria-label="지도 작게">−</button><button class="btn sm" id="mapIn" type="button" aria-label="지도 크게">+</button></span><button class="btn sm" id="linkBtn" type="button" aria-pressed="false"><kbd>C</kbd>이어진 개념 보기</button></div>
 <div class="banner" id="banner" aria-hidden="true"><b id="bTitle"></b><span id="bSub"></span></div>
 <div class="toast frame dark" id="toast" role="status"></div>
 
