@@ -351,6 +351,19 @@ async function main() {
     built[p.id] = { p, b, entry, local, world, card: placeItems[0], lb };
     if (b.update) updaters.push(built[p.id]);
   }
+  /* 열렸지만 아직 장소가 없는 섬에는 알림판 하나 */
+  for (const i of ISL) {
+    if (i === HOME || !i.open || W.places.some(p => islandAt(p.at[0], p.at[1]) === i)) continue;
+    scene.add(Cyl(.14, .16, 2.6, '#7a4f2c', i.x - 1.1, 0, i.z, 6), Cyl(.14, .16, 2.6, '#7a4f2c', i.x + 1.1, 0, i.z, 6), B(3.2, 1.5, .16, '#b58449', i.x, 1.3, i.z), B(2.8, 1.1, .2, '#f4efe2', i.x, 1.5, i.z));
+    const t = tag([i.name, '곧 새 체험이 생겨요'], '#3a2a22'); t.position.set(i.x, 3.6, i.z); scene.add(t);
+    boxes.push([i.x - 1.5, i.z - .3, i.x + 1.5, i.z + .3]); keepouts.push([i.x, i.z, 5]);
+    for (const b of BR) {                                   // 이 섬에 닿는 다리마다 알림판 앞까지 길 (북쪽에서 오는 길은 알림판을 돌아서)
+      if (b.a !== i && b.b !== i) continue;
+      const e = b.b === i ? b.p1 : b.p0, front = [i.x, i.z + 2.6];
+      if (e[1] > i.z + 1) SEGS.push([e, front]);
+      else { const side = [i.x + (e[0] < i.x ? -3.6 : 3.6), i.z + .4]; SEGS.push([e, side], [side, front]); }
+    }
+  }
   /* 길이 닿지 않은 장소에는 다리 끝에서 문 앞까지 곧은 길을 놓음 */
   for (const id in built) {
     const e = built[id].entry;
@@ -387,14 +400,12 @@ async function main() {
       const t = tag(lines.length > 2 ? [...lines.slice(0, 2), '외 ' + (lines.length - 2) + '개'] : lines, '#6d5dfc'); t.position.copy(curve.getPoint(.5)); t.userData.mapOnly = true; t.userData.wide = true; arcs.add(t);
     }
   }
-  for (const i of ISL) { const t = i.open ? tag([i.name], '#211d2b') : tag([i.name, '준비 중'], '#6a7480'); t.position.set(i.x, 1, i.z + i.r - 1); t.userData.mapOnly = true; scene.add(t); }
-  /* 열렸지만 아직 장소가 없는 섬에는 알림판 하나 */
+  /* 지도에서 보이는 섬 이름표: 과목 묶음(공통 · 일반 선택 · 진로 선택 · 융합 선택)을 이름 위에 적고 묶음마다 색을 달리함 */
+  const GCOL = { '공통': '#3d7a4a', '일반': '#2f6f9f', '진로': '#7a55a8', '융합': '#b8642f' };
   for (const i of ISL) {
-    if (i === HOME || !i.open || W.places.some(p => islandAt(p.at[0], p.at[1]) === i)) continue;
-    scene.add(Cyl(.14, .16, 2.6, '#7a4f2c', i.x - 1.1, 0, i.z, 6), Cyl(.14, .16, 2.6, '#7a4f2c', i.x + 1.1, 0, i.z, 6), B(3.2, 1.5, .16, '#b58449', i.x, 1.3, i.z), B(2.8, 1.1, .2, '#f4efe2', i.x, 1.5, i.z));
-    const t = tag([i.name, '곧 새 체험이 생겨요'], '#3a2a22'); t.position.set(i.x, 3.6, i.z); scene.add(t);
-    boxes.push([i.x - 1.5, i.z - .3, i.x + 1.5, i.z + .3]); keepouts.push([i.x, i.z, 5]);
-    const br = BR.find(b => b.b === i) || BR.find(b => b.a === i); if (br) SEGS.push([br.b === i ? br.p1 : br.p0, [i.x, i.z + 2.6]]);
+    const gp = i.group || '';
+    const t = i.open ? tag(gp ? [gp, i.name] : [i.name], GCOL[gp.slice(0, 2)] || '#54382f') : tag([i.name, (gp ? gp.split(' · ')[0] + ' · ' : '') + '준비 중'], '#6a7480');
+    t.position.set(i.x, 1, i.z + i.r - 1); t.userData.mapOnly = true; t.userData.isl = i.open ? 1 : 2; scene.add(t);
   }
 
   /* ── 섬마다 큰 상징물: 장소·길과 겹치지 않는 가장 한적한 자리에 세움 ── */
@@ -695,9 +706,13 @@ async function main() {
     const el = document.createElement('div');
     if (h.kind === 'plate') { el.className = 'wl plate'; el.style.setProperty('--c', h.color); el.innerHTML = '<i></i><span>' + (h.sub ? '<small>' + esc(h.sub) + '</small>' : '') + '<b>' + esc(h.title) + '</b></span>'; }
     else if (o.userData.cls) { el.className = 'wl tag ' + o.userData.cls; el.style.setProperty('--c', h.color); el.innerHTML = h.lines.map(esc).join('<br>'); }
+    else if (o.userData.isl) {                              // 섬 이름표: 좁은 화면의 지도에서는 작은 줄(과목 묶음 · 준비 중)을 감춤
+      el.className = 'wl tag isl'; el.style.background = h.color;
+      el.innerHTML = h.lines.map((l, k) => h.lines.length > 1 && (k === 0) === (o.userData.isl === 1) ? '<small>' + esc(l) + '</small>' : '<b>' + esc(l) + '</b>').join('');
+    }
     else { el.className = 'wl tag'; el.style.background = h.color; el.innerHTML = h.lines.map(esc).join('<br>'); }
     el.style.display = 'none'; layer.appendChild(el);
-    tags.push({ o, el, on: false, off: 0, x: 0, y: 0, pri: !!o.userData.pri, mapOnly: !!o.userData.mapOnly, wide: !!o.userData.wide, place: o.userData.place });
+    tags.push({ o, el, on: false, off: 0, offx: 0, x: 0, y: 0, pri: !!o.userData.pri, mapOnly: !!o.userData.mapOnly, wide: !!o.userData.wide, place: o.userData.place });
   });
   function refreshPlates() { for (const t of tags) if (t.place) { t.el.classList.toggle('todo', !UI.stamped(t.place)); t.el.classList.toggle('got', UI.stamped(t.place)); } }
   refreshPlates();
@@ -760,7 +775,7 @@ async function main() {
     }
     if (e > .97 && !laid) {                               // 지도에서는 이름표가 겹치지 않게 위아래로 밀어 놓음
       laid = true;
-      const R = tags.filter(t => t.on).map(t => ({ t, x: t.x, y: t.y, w: t.el.offsetWidth / 2 + 3, h: t.el.offsetHeight + 3 }));
+      const R = tags.filter(t => t.on).map(t => { const w = t.el.offsetWidth / 2 + 3; return { t, x: Math.max(w + 2, Math.min(innerWidth - w - 2, t.x)), y: t.y, w, h: t.el.offsetHeight + 3 }; });   // 화면 밖으로 나가는 이름표는 안으로
       for (let n = 0; n < 60; n++) {
         let any = false;
         for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
@@ -772,22 +787,23 @@ async function main() {
         }
         if (!any) break;
       }
-      for (const r of R) r.t.off = r.y - r.t.y;
+      for (const r of R) { r.t.off = r.y - r.t.y; r.t.offx = r.x - r.t.x; }
     }
-    if (e < .5 && laid) { laid = false; for (const t of tags) t.off = 0; }
+    if (e < .5 && laid) { laid = false; for (const t of tags) t.off = t.offx = 0; }
     for (const m of emos) {
       const on = m.t > 0 && !big;
       if (on) { const w = m.who; tmp.set(w ? w.x : pl.x, w ? 3.2 : pl.y + 3.3, w ? w.z : pl.z).project(camera); m.el.style.transform = `translate(${Math.round(L + (tmp.x * .5 + .5) * Wd + 9 * PX)}px,${Math.round(Tp + (.5 - tmp.y * .5) * Hd)}px) translate(-50%,-100%)`; }
       if (on !== m.on) { m.on = on; m.el.style.display = on ? '' : 'none'; }
     }
-    for (const t of tags) if (t.on) t.el.style.transform = `translate(${Math.round(t.x)}px,${Math.round(t.y + (laid ? t.off : 0))}px) translate(-50%,-100%)`;
+    for (const t of tags) if (t.on) t.el.style.transform = `translate(${Math.round(t.x + (laid ? t.offx : 0))}px,${Math.round(t.y + (laid ? t.off : 0))}px) translate(-50%,-100%)`;
   }
 
   /* ── 지도 ── */
   const bb = ISL.reduce((b, i) => [Math.min(b[0], i.x - i.r), Math.max(b[1], i.x + i.r), Math.min(b[2], i.z - i.r), Math.max(b[3], i.z + i.r)], [1e9, -1e9, 1e9, -1e9]);
+  bb[2] -= 10;                                             // 지도 위쪽(북쪽)에는 단추와 이름표가 놓일 자리를 더 둠
   const MC = [(bb[0] + bb[1]) / 2, (bb[2] + bb[3]) / 2], HX = (bb[1] - bb[0]) / 2 + 9, HZ = (bb[3] - bb[2]) / 2 + 9, MAP_PITCH = 1.12;
   let linksOn = false;
-  function setLinks(on) { linksOn = on; $('linkBtn').setAttribute('aria-pressed', String(on)); laid = false; for (const t of tags) t.off = 0; }
+  function setLinks(on) { linksOn = on; $('linkBtn').setAttribute('aria-pressed', String(on)); laid = false; for (const t of tags) t.off = t.offx = 0; }
   $('linkBtn').addEventListener('click', () => { setLinks(!linksOn); canvas.focus(); });
   function setMap(on) {
     if (on !== mapOn) SFX.play('map');

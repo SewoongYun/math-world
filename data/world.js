@@ -7,7 +7,7 @@
        name: "장소 이름",
        kind: "house",             // 건물 모양: house / cabin / school / lab / observatory / workshop / cycloid(미끄럼틀) / aquarium(부두와 바닷속 수족관)
                                   // 체험물: galton(갈톤 보드) / dice(주사위) / interest(복리 기둥)
-       at: [10, 20],              // 자리 [동서, 남북]. 출발 섬 광장이 [0, 0], 동쪽·남쪽이 +. 반드시 어느 섬(islands) 안이어야 함
+       at: [10, 20],              // 자리 [동서, 남북]. 출발 섬 광장이 [0, 0], 동쪽·남쪽이 + (북쪽은 −). 반드시 어느 섬(islands) 안이어야 함
        rot: 0,                    // 문이 보는 방향(도). 0 남쪽, 90 동쪽, -90 서쪽, 180 북쪽
        color: "#3b5bdb",          // 지붕·이름표 색
        subject: "확률과 통계",
@@ -36,11 +36,11 @@
      식이 들어간 분수는 {분자/분모} 로 적으세요.  예) {σ/√n},  {P(A∩B)/P(A)},  {X − m/σ}
 
    ▸ 섬 추가하기 (islands, bridges)
-     { id: "geo", name: "기하 섬", at: [70, 60], r: 22, theme: "plaza" }   // at 은 섬 가운데, r 은 반지름. 다른 섬과 10쯤 떨어뜨리기
+     { id: "new", name: "새 섬", at: [70, 60], r: 22, theme: "plaza", group: "진로 선택" }   // at 은 섬 가운데, r 은 반지름. 다른 섬과 10쯤 떨어뜨리기. group 은 지도에 적히는 과목 묶음
      theme 은 섬의 개성(꽃 색·나무 종류·상징물): plaza / autumn / carnival(꽃이 많음) / harvest / snow(바늘잎나무가 많음) / steel(솔숲)
      풀빛·나무 색·눈은 계절을 따릅니다. 봄엔 벚꽃과 꽃잎, 여름엔 짙은 초록, 가을엔 단풍과 낙엽, 겨울엔 눈.
      계절은 들어온 날짜에 맞춰 저절로 바뀌고, 교사용 창이나 아래 season 으로 하나로 정해 둘 수도 있습니다.
-     bridges 에 ["home", "geo"] 를 적으면 두 섬 사이에 다리가 놓입니다.
+     bridges 에 ["math1", "new"] 를 적으면 두 섬 사이에 다리가 놓입니다. 출발 섬에서 열린 섬만 밟고 걸어갈 수 있어야 합니다.
      roads 에 길을 적지 않아도, 다리 끝에서 장소 문 앞까지 길이 저절로 생깁니다.
 
    ▸ 섬 열고 닫기 (open)
@@ -70,34 +70,55 @@ window.WORLD = {
   base: "https://sewoongyun.github.io/mathmonster/",       // works/... 처럼 짧게 적은 주소 앞에 붙는 주소
   textbook: "https://sewoongyun.github.io/-3d-textbook/",  // 도서관 책이 펼쳐지는 3D 교과서
 
-  /* 섬 — 과목마다 하나씩. 출발 섬(home)에서 다리로 이어집니다 */
+  /* 섬 — 과목마다 하나씩. 2022 개정 수학과 교육과정의 과목 위계대로 놓았습니다.
+     남쪽 출발 섬에서 북쪽으로 올라갈수록 공통 과목 → 일반 선택 → 진로 선택 → 융합 선택이고,
+     다리는 「먼저 배우는 과목 → 다음 과목」으로 이어집니다. group 은 지도에서 섬 이름 위에 적히는 과목 묶음입니다. */
   islands: [
-    { id: "home",    name: "출발 섬",        at: [0, 0],     r: 20, theme: "plaza" },
-    { id: "library", name: "도서관 섬",      at: [0, -58],   r: 28, theme: "autumn" },
-    { id: "prob",    name: "확률과 통계 섬", at: [62, -8],   r: 30, theme: "carnival" },
-    { id: "econ",    name: "경제 수학 섬",   at: [-68, -4],  r: 36, theme: "harvest" },
-    { id: "math1",   name: "대수 섬",        at: [29, 42],   r: 20, theme: "snow" },
-    { id: "truss",   name: "수학 발명가의 섬", at: [-26, 40],  r: 16, theme: "steel" },
-    /* 2022 개정 교육과정 과목 섬 — 아직 준비 중 (아래 open 목록에 id 를 넣으면 열림) */
-    { id: "common1", name: "공통수학1 섬",   at: [0, 82],    r: 16, theme: "plaza",    landmark: false },
-    { id: "common2", name: "공통수학2 섬",   at: [-42, 90],  r: 16, theme: "carnival", landmark: false },
-    { id: "calc1",   name: "미적분Ⅰ 섬",     at: [74, 64],   r: 16, theme: "harvest",  landmark: false },
-    { id: "ai",      name: "인공지능 수학 섬", at: [54, -80],  r: 16, theme: "steel",    landmark: false }
+    { id: "home", name: "출발 섬", at: [0, 0], r: 20, theme: "plaza" },
+    /* 공통 과목 */
+    { id: "common1", name: "공통수학1 섬", at: [8, -48], r: 16, theme: "plaza", group: "공통 과목", landmark: false },
+    { id: "common2", name: "공통수학2 섬", at: [-30, -66], r: 16, theme: "carnival", group: "공통 과목", landmark: false },
+    /* 일반 선택 과목 (도서관은 확률과 통계 섬 옆) */
+    { id: "math1", name: "대수 섬", at: [-62, -104], r: 20, theme: "snow", group: "일반 선택" },
+    { id: "calc1", name: "미적분Ⅰ 섬", at: [-12, -112], r: 16, theme: "harvest", group: "일반 선택", landmark: false },
+    { id: "prob", name: "확률과 통계 섬", at: [46, -90], r: 30, theme: "carnival", group: "일반 선택" },
+    { id: "library", name: "도서관 섬", at: [114, -84], r: 28, theme: "autumn" },
+    /* 진로 선택 과목 */
+    { id: "geo", name: "기하 섬", at: [-92, -142], r: 16, theme: "plaza", group: "진로 선택", landmark: false },
+    { id: "econ", name: "경제 수학 섬", at: [-34, -170], r: 36, theme: "harvest", group: "진로 선택" },
+    { id: "calc2", name: "미적분Ⅱ 섬", at: [24, -150], r: 16, theme: "autumn", group: "진로 선택", landmark: false },
+    { id: "ai", name: "인공지능 수학 섬", at: [70, -140], r: 16, theme: "steel", group: "진로 선택", landmark: false },
+    /* 융합 선택 과목 (수학 발명가의 섬 = 수학과제 탐구) */
+    { id: "truss", name: "수학 발명가의 섬", at: [-98, -196], r: 16, theme: "steel", group: "융합 선택 · 수학과제 탐구" },
+    { id: "culture", name: "수학과 문화 섬", at: [-40, -232], r: 16, theme: "carnival", group: "융합 선택", landmark: false },
+    { id: "stat", name: "실용 통계 섬", at: [80, -186], r: 16, theme: "autumn", group: "융합 선택", landmark: false }
   ],
   /* 지금 열어 둔 섬. 여기 없는 섬은 '준비 중' (교사용 창에서 만든 줄을 그대로 붙여 넣으면 됩니다) */
-  open: ["home", "library", "prob", "econ", "math1", "truss"], season: "auto",   // season: "auto"(날짜에 맞춤) / "spring" / "summer" / "autumn" / "winter"
+  open: ["home", "common1", "common2", "math1", "prob", "library", "econ", "truss"], season: "auto",   // season: "auto"(날짜에 맞춤) / "spring" / "summer" / "autumn" / "winter"
   teacher: { pass: "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4" },   // 교사용 비밀번호의 암호 글자
-  bridges: [["home", "library"], ["home", "prob"], ["home", "econ"], ["home", "math1"], ["home", "truss", "truss"],
-            ["home", "common1"], ["common1", "common2"], ["math1", "calc1"], ["prob", "ai"]],   // 세 번째 "truss" 는 트러스 모양 다리
+  /* 다리 — 먼저 배우는 과목에서 다음 과목으로. 세 번째 "truss" 는 트러스 모양 다리 */
+  bridges: [["home", "common1"], ["common1", "common2"], ["common1", "prob"],
+            ["common2", "math1"], ["common2", "calc1"], ["math1", "calc1"], ["prob", "library"],
+            ["math1", "geo"], ["math1", "econ"], ["calc1", "econ"], ["calc1", "calc2"], ["prob", "ai"],
+            ["econ", "truss", "truss"], ["econ", "culture"], ["ai", "stat"]],
   /* 길 — 꺾이는 점을 차례로 적습니다 (안 적은 장소는 다리 끝에서 곧은 길이 저절로 생김) */
   roads: [
-    [[0, -30], [0, -46.5]],
-    [[32.2, -4.2], [46, -2], [80, -2]], [[46, -2], [46, -7.6]], [[62, -2], [62, -12.8]], [[80, -2], [80, -5.6]],
-    [[-32, -1.9], [-45, 0], [-78, 0]], [[-74, 0], [-74, -18.4]], [[-77.6, 0], [-77.6, 16]],
-    [[17.6, 25.6], [31, 38]],
-    [[-17.3, 26.6], [-23.4, 36]],
-    [[-23.4, 36], [-19.4, 43.5], [-18.2, 50.3], [-21.5, 53], [-26, 53.1]],
-    [[-7.8, -7.8], [-13.6, -13.6]]
+    /* 출발 섬: 광장 → 수족관 부두 */
+    [[-7.8, -7.8], [-13.6, -13.6]],
+    /* 확률과 통계 섬: 가운데 길과 세 장소, 다리 셋(공통수학1 · 도서관 · 인공지능 수학) */
+    [[30, -84], [64, -84]], [[30, -84], [30, -89.6]], [[46, -84], [46, -94.8]], [[64, -84], [64, -87.6]],
+    [[27.5, -69.6], [30, -84]], [[73.4, -87.6], [64, -84]], [[57.9, -114.8], [57.5, -84]],
+    /* 도서관 섬 */
+    [[88.6, -86.2], [95, -72.5], [114, -72.5]],
+    /* 대수 섬: 관측소 문(북쪽) 앞에서 다리 넷이 만남 */
+    [[-50.7, -90.6], [-51, -102], [-53, -110.5], [-60, -110.5], [-60, -108.2]], [[-44.7, -106.8], [-53, -110.5]],
+    [[-72.8, -117.7], [-60, -110.5]], [[-55.2, -120.1], [-60, -110.5]],
+    /* 경제 수학 섬: 복리 기둥 길(동서)과 두 건물, 다리 넷(대수 · 미적분Ⅰ · 발명가 · 수학과 문화) */
+    [[-7, -166], [-44, -166]], [[-40, -166], [-40, -184.4]], [[-43.6, -166], [-43.6, -150]],
+    [[-47.1, -139.2], [-43.6, -146], [-43.6, -150]], [[-22.1, -138.7], [-14, -154], [-7, -166]],
+    [[-37.2, -203.3], [-30.5, -194], [-30.5, -184.4], [-40, -184.4]], [[-65, -182.6], [-52, -166], [-44, -166]],
+    /* 수학 발명가의 섬: 동쪽 다리 → 작업장 → 미끄럼틀 */
+    [[-85.5, -190.9], [-91.4, -192.5]], [[-95.4, -200], [-91.4, -192.5], [-90.2, -185.7], [-93.5, -183], [-98, -182.9]]
   ],
 
   /* 섬 주민 — 가까이 가면 한마디씩
@@ -116,7 +137,7 @@ window.WORLD = {
       ask: { short: "여행지 여섯 곳 들르기", need: { places: 6 },
         text: "부탁이 하나 있단다. 내가 걸음이 느려서 섬을 다 돌아보지 못했어. 여행지 여섯 곳을 들러 보고 와서 이야기를 들려주겠니?",
         done: "여섯 곳이나 다녀왔구나! 네 이야기를 들으니 나도 함께 다녀온 것 같아. 고맙다, 이 도토리를 받으렴." } },
-    { name: "사서 부엉이", kind: "owl", at: [6, -40], says: [
+    { name: "사서 부엉이", kind: "owl", at: [120, -66], says: [
       "도서관에는 확률과 통계 개념서가 꽂혀 있어요. 책 앞에 서면 제목이 보이고, 펼치면 3D 교과서가 열려요.",
       "조건부확률 P(B|A) 는 'A 가 일어난 세상'만 놓고 B 를 보는 거예요. 그래서 {P(A∩B)/P(A)} — 분모가 P(A) 랍니다.",
       "같은 것이 있는 순열은 모두 다르다고 보고 줄 세운 다음, 같은 것끼리 자리를 바꾼 만큼 나눠 줘요." ],
@@ -124,7 +145,7 @@ window.WORLD = {
       ask: { short: "도서관 책 세 권 펼치기", need: { books: 3 },
         text: "부탁 하나 해도 될까요? 책은 펼쳐 줄 때 가장 기뻐해요. 도서관 책장에서 책 세 권을 펼쳐 보고 와 주세요.",
         done: "세 권이나 펼쳐 보았군요. 책들이 무척 기뻐했을 거예요. 고마워요, 도토리를 드릴게요." } },
-    { name: "주사위 개구리", kind: "frog", at: [54, 3.5], says: [
+    { name: "주사위 개구리", kind: "frog", at: [38, -78.5], says: [
       "주사위를 6번 던진다고 6이 꼭 한 번 나오진 않아. 하지만 수천 번 던지면 6의 비율이 1/6 로 모여들지. 큰 수의 법칙이야!",
       "갈톤 보드의 구슬은 못마다 반반으로 갈려. 그런데 쌓인 모양은 늘 가운데가 볼록한 종 모양이 돼.",
       "표본의 크기를 4배로 늘리면 표본평균의 표준편차 {σ/√n} 는 절반으로 줄어들어." ],
@@ -133,7 +154,7 @@ window.WORLD = {
       ask: { short: "주사위 마당·갈톤 보드 도장 받기", need: { stamps: ["dice", "galton"] },
         text: "부탁이 있어! 주사위 마당과 갈톤 보드의 도장 문제를 풀고 와 줄래? 네가 정말 확률을 아는지 궁금해.",
         done: "도장 두 개 다 받았구나! 이제 너도 확률 박사야. 개굴! 도토리 받아." } },
-    { name: "저금왕 너구리", kind: "raccoon", at: [-40, 5.5], says: [
+    { name: "저금왕 너구리", kind: "raccoon", at: [-3.5, -159], says: [
       "72 를 이자율로 나누면 돈이 2배가 되는 햇수를 어림할 수 있어. 연 6% 면 72 ÷ 6 = 12년!",
       "단리는 등차수열, 복리는 등비수열이야. 처음엔 비슷해 보여도 시간이 갈수록 차이가 크게 벌어져.",
       "달걀을 한 바구니에 담지 말라는 말 들어 봤니? 여러 곳에 나눠 담으면 위험이 줄어든단다." ],
@@ -141,7 +162,7 @@ window.WORLD = {
       ask: { short: "떨어진 도토리 5개 줍기", need: { acorns: 5 },
         text: "부탁 하나만 들어줄래? 섬 곳곳에 도토리가 떨어져 있는데, 5개만 주워서 보여 줘. 티끌 모아 태산이라는 걸 보고 싶어.",
         done: "5개를 모았구나! 한 알 한 알 모으는 게 저축의 시작이야. 내 도토리도 얹어 줄게." } },
-    { name: "별지기 펭귄", kind: "penguin", at: [22, 46], says: [
+    { name: "별지기 펭귄", kind: "penguin", at: [-69, -100], says: [
       "log₂8 은 '2 를 몇 번 곱해야 8 이 될까?' 라는 질문이야. 답은 3!",
       "y = sin x 의 주기는 2π 야. y = sin 3x 는 3배 빨리 흔들려서 주기가 2π/3 가 돼.",
       "등차수열은 같은 수를 더해 가고, 등비수열은 같은 수를 곱해 가." ],
@@ -150,7 +171,7 @@ window.WORLD = {
       ask: { short: "밤에 별지기 펭귄 찾아가기", need: { night: true },
         text: "부탁이 있어. 별은 밤에만 보이잖아. 밤이 되면 나를 다시 찾아와 줄래? 같이 별을 보고 싶어.",
         done: "와 줬구나! 저기 봐, 밝은 별이 보이지? 같이 보니까 더 반짝이는 것 같아. 고마워, 도토리 받아." } },
-    { name: "목수 비버", kind: "beaver", at: [-33, 35], says: [
+    { name: "목수 비버", kind: "beaver", at: [-105, -201], says: [
       "네모 틀은 밀면 찌그러지지만 세모 틀은 꿈쩍도 안 해. 세 변의 길이가 정해지면 삼각형은 하나로 정해지거든.",
       "다리나 탑의 뼈대에 삼각형이 많은 까닭이야. 건너온 파란 다리와 저 크레인도 잘 살펴봐!" ],
       night: "밤에는 크레인 꼭대기에 빨간 불이 깜박여. 높은 곳에 뭐가 있다고 알려 주는 불이야.",
@@ -161,7 +182,7 @@ window.WORLD = {
 
   places: [
     {
-      id: "library", name: "도서관", kind: "library", at: [0, -61], rot: 0,
+      id: "library", name: "도서관", kind: "library", at: [114, -87], rot: 0,
       color: "#1c3d5a", subject: "확률과 통계 · 수학 독서",
       summary: "책장에서 개념서를 뽑아 펼치면 3D 교과서의 그 쪽이 열립니다. 안으로 들어가 보세요.",
       concepts: ["예측 → 실험 → 증명", "이항정리", "신뢰구간", "표본", "평균의 함정", "통계를 의심하기"],
@@ -189,7 +210,7 @@ window.WORLD = {
       ]
     },
     {
-      id: "interest", name: "복리 기둥 길", kind: "interest", at: [-60, 0], rot: 0,
+      id: "interest", name: "복리 기둥 길", kind: "interest", at: [-26, -166], rot: 0,
       color: "#d39a1a", subject: "경제 수학",
       summary: "북쪽 줄은 해마다 같은 비율로(등비수열), 남쪽 줄은 해마다 같은 만큼(등차수열) 자랍니다. 어디서부터 차이가 벌어질까요?",
       concepts: ["등차수열", "등비수열", "72의 법칙"],
@@ -217,7 +238,7 @@ window.WORLD = {
       ]
     },
     {
-      id: "acorn-forest", name: "다람이의 도토리 숲", kind: "cabin", at: [-74, -24], rot: 0,
+      id: "acorn-forest", name: "다람이의 도토리 숲", kind: "cabin", at: [-40, -190], rot: 0,
       color: "#a0522d", subject: "경제 수학",
       summary: "월급부터 재무계획서까지, 돈의 흐름을 따라 걷는 도트 RPG.",
       url: "works/acorn-forest/",
@@ -246,7 +267,7 @@ window.WORLD = {
       ]
     },
     {
-      id: "bokdori", name: "복돌이의 투자 교실", kind: "school", at: [-84, 16], rot: 90,
+      id: "bokdori", name: "복돌이의 투자 교실", kind: "school", at: [-50, -150], rot: 90,
       color: "#3b5bdb", subject: "경제 수학",
       summary: "복리·포트폴리오·연금을 직접 시뮬레이션하며 배우는 투자 교실.",
       url: "https://sewoongyun.github.io/bokdori-invest/#home",
@@ -275,7 +296,7 @@ window.WORLD = {
       ]
     },
     {
-      id: "dice", name: "주사위 마당", kind: "dice", at: [46, -12], rot: 0,
+      id: "dice", name: "주사위 마당", kind: "dice", at: [30, -94], rot: 0,
       color: "#b8432f", subject: "확률과 통계",
       summary: "옆에 서 있으면 주사위가 계속 굴러갑니다. 6의 눈이 나온 비율은 어디로 갈까요? 먼저 예상해 보세요.",
       book: "stat",
@@ -304,7 +325,7 @@ window.WORLD = {
       ]
     },
     {
-      id: "galton", name: "갈톤 보드", kind: "galton", at: [62, -18], rot: 0,
+      id: "galton", name: "갈톤 보드", kind: "galton", at: [46, -100], rot: 0,
       color: "#6d5dfc", subject: "확률과 통계",
       summary: "구슬은 못을 만날 때마다 왼쪽·오른쪽으로 반반. 10단을 지나면 어느 칸에 가장 많이 쌓일까요? 연두색 선이 계산한 예측입니다.",
       book: "bin",
@@ -333,7 +354,7 @@ window.WORLD = {
       ]
     },
     {
-      id: "zvirus", name: "좀비바이러스 연구실", kind: "lab", at: [80, -12], rot: 0,
+      id: "zvirus", name: "좀비바이러스 연구실", kind: "lab", at: [64, -94], rot: 0,
       color: "#2f9e44", subject: "확률과 통계",
       summary: "수학 자물쇠를 풀고 해독제를 완성하는 방탈출. 7구역 28문항.",
       url: "https://sewoongyun.github.io/zvirus-lab/",
@@ -362,7 +383,7 @@ window.WORLD = {
       ]
     },
     {
-      id: "exam", name: "기출 관측소", kind: "observatory", at: [31, 45], rot: 180,
+      id: "exam", name: "기출 관측소", kind: "observatory", at: [-60, -101], rot: 180,
       color: "#0b7285", subject: "수학Ⅰ",
       summary: "수능완성 문항의 g(t), h(t) 그래프를 직접 움직이며 풀어 보는 기출 문제 시뮬레이션.",
       url: "works/exam-analysis/",
@@ -391,7 +412,7 @@ window.WORLD = {
       ]
     },
     {
-      id: "truss", name: "트러스 작업장", kind: "workshop", at: [-26, 40], rot: 0,
+      id: "truss", name: "트러스 작업장", kind: "workshop", at: [-98, -196], rot: 0,
       color: "#1971c2", subject: "영재 수학·과학",
       summary: "삼각형으로 설계하고 추를 달아 확인하는 4D프레임 트러스 챌린지. 건너온 다리도 트러스예요.",
       url: "https://sewoongyun.github.io/4dframe-truss/",
@@ -449,7 +470,7 @@ window.WORLD = {
       ]
     },
     {
-      id: "cycloid", name: "사이클로이드 미끄럼틀", kind: "cycloid", at: [-26, 48.5], rot: 0,
+      id: "cycloid", name: "사이클로이드 미끄럼틀", kind: "cycloid", at: [-98, -187.5], rot: 0,
       color: "#e8590c", subject: "미적분",
       rival: { name: "미끄럼 펭귄", kind: "sledder" },   // 같이 타는 주민. kind 는 아래 섬 주민과 같고, sledder 는 물안경 쓴 펭귄
       summary: "같은 높이에서 내려오는 두 길. 곧은 길과 굽은 길 가운데 어느 쪽이 빠를까요? 한 길을 골라 타면 미끄럼 펭귄이 다른 길로 같이 내려와요. 공도 굴려 보세요.",
