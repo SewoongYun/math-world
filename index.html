@@ -221,7 +221,27 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
 .plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .plist li { display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: center; padding: 7px 9px; background: var(--parch); border: 2px solid var(--tan); }
 .plist .dot { width: 12px; height: 12px; background: var(--c); border: 2px solid var(--ink); }
-#placeList li, #featList li { grid-template-columns: 33px 1fr auto; }
+#placeList li, #featList li, #askList li { grid-template-columns: 33px 1fr auto; }
+.note { margin: 8px 0 0; font: 12px/1.5 var(--px); color: var(--muted); }
+/* ── 도트 그림 단추 (ui.js 의 UI.ic) ── */
+.ic { display: inline-block; flex: none; width: 22px; height: 22px; margin: -4px 6px -4px -2px; vertical-align: middle; background: 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.hud-btns .btn { display: inline-flex; align-items: center; }
+.hud-btns .btn .ic { margin: -2px 6px -2px -3px; }
+.hats button .ic { margin: -3px 5px -1px -3px; }
+/* ── 설정: 때·날씨·소리·화면·계절 (화면 위 「설정」 단추) ── */
+.setbox { position: fixed; z-index: 7; top: 300px; right: 12px; width: min(340px, calc(100vw - 20px)); max-height: calc(100vh - 314px); overflow-y: auto; padding: 12px 14px 12px; }
+.setbox h2 { margin: 0 40px 4px 0; font: 700 15px/1.6 var(--px); }
+.setbox .x { position: absolute; top: 8px; right: 8px; }
+.set-row { display: grid; grid-template-columns: 40px 1fr; gap: 8px; align-items: start; margin-top: 8px; }
+.set-row > span { padding-top: 6px; font: 12px/1.4 var(--px); color: var(--muted); }
+/* ── 휴대폰: 엄지로 미는 조이스틱 (대화창이 뜨면 그 위로 비켜남) ── */
+.stick { position: fixed; z-index: 5; left: max(14px, env(safe-area-inset-left)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--ph, 0px) + 12px); width: 104px; height: 104px; border: 3px solid var(--ink); background: rgba(248, 238, 203, .45); box-shadow: inset 0 0 0 3px rgba(198, 154, 93, .7); touch-action: none; -webkit-user-select: none; user-select: none; transition: bottom .15s steps(3); }
+.stick i { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px; background: var(--navy); border: 3px solid var(--ink); box-shadow: inset -3px -3px 0 #17131d, inset 3px 3px 0 #514a68; pointer-events: none; }
+body.mapping .stick { display: none; }
+#flash { position: fixed; inset: 0; z-index: 24; background: #fff; pointer-events: none; opacity: 0; }
+#flash.on { animation: flash .4s steps(5) forwards; }
+@keyframes flash { 0% { opacity: .9; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #flash.on { animation: none; } }
 .plist .cnt { display: inline; font: 700 12px/1 var(--px); white-space: nowrap; color: var(--muted); }
 .panel h3 small { font-weight: 400; color: var(--muted); }
 .plist .slot { width: 33px; height: 33px; border: 3px dashed rgba(33, 29, 43, .35); display: grid; place-items: center; font: 700 12px/1 var(--px); color: rgba(33, 29, 43, .4); }
@@ -314,6 +334,7 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
 
 @media (max-width: 700px) {
   body { font-size: 15px; }
+  .setbox { top: auto; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; max-height: 72vh; }
   .status { width: 222px; padding: 7px; gap: 7px; }
   .status .face { width: 50px; height: 50px; box-shadow: none; }
   .status .face img { width: 44px; height: 44px; }
@@ -325,8 +346,9 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
   .quest .q-lb { display: none; }
   .hud-right { right: 9px; gap: 8px; }
   .hud-btns { gap: 6px; }
-  .hud-btns .btn { padding: 5px 8px 6px; font: 12px/1.3 var(--px); }
-  .hud-btns kbd { display: none; }
+  .hud-btns .btn { flex-direction: column; gap: 2px; min-width: 44px; padding: 4px 6px 4px; font: 12px/1.3 var(--px); }      /* 휴대폰: 그림 아래에 이름 */
+  .hud-btns .btn .ic { margin: 0; }
+  .hud-btns kbd, .hud-btns .n { display: none; }
   #mini { width: 128px; border-width: 2px; box-shadow: 0 0 0 2px var(--tan), 0 0 0 4px var(--ink), 7px 7px 0 rgba(33, 29, 43, .42); margin: 4px 4px 0 0; }
   .toast { top: 150px; }
   body.mapping .wl.plate small { display: none; }
@@ -380,13 +402,24 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
 
 <div class="hud hud-right">
   <div class="hud-btns">
-    <button class="btn" id="mapBtn" type="button" aria-pressed="false"><kbd>M</kbd>지도</button>
-    <button class="btn" id="noteBtn" type="button" aria-expanded="false">수첩<span class="n" id="noteCount"></span></button>
+    <button class="btn" id="mapBtn" type="button" aria-pressed="false" data-ic="map"><kbd>M</kbd>지도</button>
+    <button class="btn" id="noteBtn" type="button" aria-expanded="false" data-ic="book">수첩<span class="n" id="noteCount"></span></button>
   </div>
   <canvas id="mini" width="128" height="100" title="작은 지도 — 누르면 큰 지도"></canvas>
-  <div class="hud-btns"><button class="btn sm" id="todBtn" type="button" title="낮 · 저녁 · 밤 바꾸기">☀ 낮</button><button class="btn sm" id="soundBtn" type="button" aria-pressed="true">♪ 소리 켬</button></div>
-  <div class="hud-btns"><button class="btn sm" id="sitBtn" type="button"><kbd>Z</kbd>앉기</button><button class="btn sm" id="waveBtn" type="button"><kbd>X</kbd>인사</button></div>
+  <div class="hud-btns"><button class="btn sm" id="setBtn" type="button" aria-expanded="false" aria-controls="setBox" title="낮·밤, 날씨, 소리, 계절" data-ic="gear">설정</button><button class="btn sm" id="sitBtn" type="button" data-ic="sit"><kbd>Z</kbd>앉기</button><button class="btn sm" id="waveBtn" type="button" data-ic="wave"><kbd>X</kbd>인사</button><button class="btn sm" id="snapBtn" type="button" title="기념사진 찍기" data-ic="camera"><kbd>P</kbd>사진</button></div>
 </div>
+
+<section class="setbox frame" id="setBox" hidden aria-label="설정">
+  <button class="x" id="setX" type="button" aria-label="설정 닫기">✕</button>
+  <h2>설정</h2>
+  <div class="set-row"><span>때</span><div class="hats" id="todSeg"><button type="button" data-tod="day" data-ic="sun">낮</button><button type="button" data-tod="dusk" data-ic="dusk">저녁</button><button type="button" data-tod="night" data-ic="moon">밤</button></div></div>
+  <div class="set-row"><span>날씨</span><div class="hats" id="wxSeg"><button type="button" data-wx="clear">맑음</button><button type="button" data-wx="rain">비</button><button type="button" data-wx="fog">안개</button></div></div>
+  <div class="set-row"><span>소리</span><div class="hats"><button id="soundBtn" type="button" aria-pressed="true">켬</button></div></div>
+  <div class="set-row"><span>화면</span><div class="hats"><button id="liteBtn" type="button" aria-pressed="false" title="번지는 불빛과 그림자를 꺼서 느린 기기에서도 부드럽게">가볍게 보기: 끔</button></div></div>
+  <div class="set-row"><span>계절</span><div class="hats" id="seasonList"></div></div>
+  <p class="note" id="seasonNote"></p>
+</section>
+<div class="stick" id="stick" hidden aria-hidden="true"><i></i></div>
 
 <section class="prompt frame" id="prompt" aria-live="polite">
   <h2 id="pTitle"></h2>
@@ -407,7 +440,7 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
   <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 땅을 눌러 걷기</div>
   <div><kbd>Space</kbd> 깡충 · 드래그로 둘러보기 · 휠로 확대</div>
   <div><kbd>E</kbd> 열기 · <kbd>Q</kbd> 도장 문제 · <kbd>M</kbd> 지도</div>
-  <div><kbd>Z</kbd> 앉기 · <kbd>X</kbd> 인사</div>
+  <div><kbd>Z</kbd> 앉기 · <kbd>X</kbd> 인사 · <kbd>P</kbd> 사진</div>
 </div>
 
 <div class="map-note frame dark" id="mapNote" hidden><span>가고 싶은 곳을 누르면 그 앞으로 갑니다</span><button class="btn sm" id="linkBtn" type="button" aria-pressed="false"><kbd>C</kbd>이어진 개념 보기</button></div>
@@ -430,7 +463,7 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
       <dt>열기</dt><dd>가까이 가서 <kbd>E</kbd></dd>
       <dt>도장</dt><dd>가까이 가서 <kbd>Q</kbd> — 문제를 맞히면 쾅</dd>
       <dt>쉬기</dt><dd><kbd>Z</kbd> 앉기 · <kbd>X</kbd> 인사</dd>
-      <dt>지도</dt><dd><kbd>M</kbd> · 오른쪽 위 단추로 낮·저녁·밤 바꾸기</dd>
+      <dt>지도</dt><dd><kbd>M</kbd> · 「설정」에서 낮·밤, 날씨, 계절 바꾸기</dd>
     </dl>
     <div class="row">
       <button class="btn primary" id="startBtn" type="button" disabled>섬을 띄우는 중…</button>
@@ -452,6 +485,8 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
   <div class="hats" id="hatList"></div>
   <h3>도전 과제 <small id="featN"></small></h3>
   <ul class="plist" id="featList"></ul>
+  <h3 id="askHead">주민의 부탁 <small id="askN"></small></h3>
+  <ul class="plist" id="askList"></ul>
   <h3>여행지 도장</h3>
   <ul class="plist" id="placeList"></ul>
   <h3>도서관 책장</h3>
@@ -460,7 +495,6 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
   <ul class="plist" id="deskList"></ul>
   <div class="foot">
     <span>기록은 이 기기에만 남아요.</span>
-    <button class="btn sm" id="liteBtn" type="button" aria-pressed="false" title="번지는 불빛과 그림자를 꺼서 느린 기기에서도 부드럽게">가볍게 보기: 끔</button>
     <button class="btn sm" id="resetBtn" type="button">기록 지우기</button>
     <button class="btn sm" id="teachBtn" type="button">교사용</button>
     <a id="homeLink" href="#" target="_blank" rel="noopener">실험실 목록 ↗</a>
@@ -540,6 +574,20 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
     </div>
   </div>
 </div>
+
+<div class="quiz" id="photo" hidden aria-hidden="true" style="--c: #1c7ed6">
+  <div class="quiz-card cert-card frame" role="dialog" aria-modal="true" aria-labelledby="photoT">
+    <button class="x" id="photoX" type="button" aria-label="닫기">✕</button>
+    <p class="kicker">찰칵!</p>
+    <h2 id="photoT">기념사진</h2>
+    <canvas id="photoCanvas" width="720" height="580" aria-label="수학 섬 여행 기념사진"></canvas>
+    <div class="row">
+      <span class="state" id="photoNote"></span>
+      <button class="btn primary" id="photoSave" type="button">그림으로 저장</button>
+    </div>
+  </div>
+</div>
+<div id="flash" aria-hidden="true"></div>
 
 <div class="iris" id="iris" hidden aria-hidden="true"></div>
 

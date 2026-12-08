@@ -46,6 +46,45 @@
   UI.math = text => UI.mathParts(text).map(p => typeof p === 'string' ? esc(p)
     : `<span class="frac" role="img" aria-label="${esc(p.d)}분의 ${esc(p.n)}"><span class="fn" aria-hidden="true">${esc(p.n)}</span><span class="fd" aria-hidden="true">${esc(p.d)}</span></span>`).join('');
 
+  /* ── 도트 그림 (이모지처럼 단추 앞에 붙이는 11×11 그림). HTML 에서는 data-ic="이름", 코드에서는 UI.setIc(단추, 이름, 글) ── */
+  const ICK = { '#': '#211d2b', y: '#ffd23e', Y: '#ff9a1f', w: '#ffffff', o: '#fffaf0', g: '#cfc8d6', G: '#8a8496', r: '#ef4a5c', R: '#c9382f', b: '#2f8fe8', s: '#9fd8ff', n: '#b9834d', N: '#6b4a2f', e: '#5cb85c', E: '#2f7a3a', p: '#ff9ebb', f: '#ffcf9e' };
+  const ICONS = {
+    gear:    ['....###....', '.##.#G#.##.', '.#G##G##G#.', '..#GGGGG#..', '###G###G###', '#GGG#.#GGG#', '###G###G###', '..#GGGGG#..', '.#G##G##G#.', '.##.#G#.##.', '....###....'],
+    sit:     ['...........', '.#########.', '.#nnnnnnn#.', '.#########.', '.#nnnnnnn#.', '.#########.', '###########', '#nnnnnnnnn#', '###########', '.#N#...#N#.', '.###...###.'],
+    wave:    ['....#.#....', '...#f#f#.#.', '...#f#f##f#', '.#.#f#f#f#.', '#f##fffff#.', '#ff#fffff#.', '.#fffffff#.', '..#ffffff#.', '..#fffff#..', '...#fff#...', '...#####...'],
+    camera:  ['...........', '...###.....', '.##GGG####.', '#GGGGGGGGr#', '#GG#####GG#', '#G##sss##G#', '#G#sswss#G#', '#G##sss##G#', '#GG#####GG#', '#GGGGGGGGG#', '.#########.'],
+    map:     ['...........', '.###...###.', '#eee###eee#', '#eee#o#ebe#', '#ere#o#ebe#', '#eee#o#eee#', '#ebe#o#eee#', '#ebe#o#ere#', '#eee###eee#', '.###...###.', '...........'],
+    book:    ['..#######..', '.#RRRRRRR#.', '##RoooooR#.', '.#RoooooR#.', '##RoooooR#.', '.#RRRRRRR#.', '##RRRRRRR#.', '.#RRRyRRR#.', '##RRRRRRR#.', '.#RRRRRRR#.', '..#######..'],
+    sun:     ['.....Y.....', '.Y...Y...Y.', '..Y.###.Y..', '...#yyy#...', '..#yyyyy#..', 'YY#yyyyy#YY', '..#yyyyy#..', '...#yyy#...', '..Y.###.Y..', '.Y...Y...Y.', '.....Y.....'],
+    dusk:    ['...........', '.....Y.....', '.Y...Y...Y.', '..Y.###.Y..', '...#YYY#...', '..#YYYYY#..', 'YY#YYYYY#YY', '###########', '.bbbbbbbbb.', '...bbbbb...', '...........'],
+    moon:    ['...###.....', '..#yy#...y.', '.#yy#...yyy', '#yyy#....y.', '#yyy#......', '#yyy#......', '#yyyy#...#.', '#yyyyy###y#', '.#yyyyyyy#.', '..##yyy##..', '....###....'],
+    clear:   ['....Y......', '.Y.....Y...', '...###.....', '..#yyy#..Y.', '.#yyyyy#...', 'Y#yyy####..', '.#yy#wwww#.', '..##wwwwww#', '...#wwwwww#', '....######.', '...........'],
+    rain:    ['.....#.....', '...#####...', '..#rrRrr#..', '.#rrrRrrr#.', '#rrrrRrrrr#', '#####N#####', '.....N.....', '.....N.....', '.....N.#...', '.....N.#...', '......#....'],
+    snow:    ['.....b.....', '...b.b.b...', '....bbb....', '.b...b...b.', '..b..b..b..', 'bbbbbbbbbbb', '..b..b..b..', '.b...b...b.', '....bbb....', '...b.b.b...', '.....b.....'],
+    fog:     ['...........', '..GGGG.....', '.G....GGGG.', '...........', '.GGGG...GG.', '.....GGG...', '...........', '..GGGGGG...', '.G......GG.', '...........', '...........'],
+    note:    ['....######.', '....#yyyy#.', '....#y####.', '....#y#....', '....#y#....', '....#y#....', '.####y#....', '#yyyyy#....', '#yyyyy#....', '.#####.....', '...........'],
+    mute:    ['....######.', '....#gggg#.', '....#g####.', 'r...#g#..r.', '.r..#g#.r..', '..r.#g#r...', '.###rgr....', '#ggggr#....', '#gggrgr....', '.##r##.r...', '..r.....r..'],
+    feather: ['.......###.', '.....##ww#.', '....#wwww#.', '...#wwgw#..', '..#wwgww#..', '..#wgww#...', '.#wgww#....', '.#gww##....', '.#N##......', '#N#........', '##.........'],
+    cal:     ['..#.....#..', '.#########.', '#rrrrrrrrr#', '###########', '#ooooooooo#', '#o#o#o#o#o#', '#ooooooooo#', '#o#o#o#o#o#', '#ooooooooo#', '###########', '...........'],
+    flower:  ['....###....', '...#ppp#...', '.###ppp###.', '#ppp#y#ppp#', '#ppp#y#ppp#', '.###ppp###.', '...#ppp#...', '....#E#....', '..###E#....', '.#ee#E#....', '..###.#....'],
+    melon:   ['...........', '...........', '###########', '#eeeeeeeee#', '#wwwwwwwww#', '.#rr#rr#r#.', '.#rrrrrrr#.', '..#r#rr##..', '...#rrr#...', '....###....', '...........'],
+    leaf:    ['.....#.....', '....#Y#....', '.#.#YYY#.#.', '#Y##YYY##Y#', '#YYYYYYYYY#', '.#YYYYYYY#.', '#YYYYYYYYY#', '.##YYYYY##.', '...#YNY#...', '....#N#....', '.....#.....'],
+    snowman: ['....###....', '...#www#...', '...#w#w#...', '...#www#...', '..##rrr##..', '.#wwwwwww#.', '#wwww#wwww#', '#wwwwwwwww#', '#wwww#wwww#', '.#wwwwwww#.', '..#######..']
+  };
+  const icUrl = {};
+  UI.ic = name => {
+    const rows = ICONS[name]; if (!rows) return '';
+    if (!icUrl[name]) {
+      const c = document.createElement('canvas'); c.width = c.height = 11; const q = c.getContext('2d');
+      rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ICK[ch]) { q.fillStyle = ICK[ch]; q.fillRect(x, y, 1, 1); } }));
+      icUrl[name] = c.toDataURL();
+    }
+    return '<i class="ic" aria-hidden="true" style="background-image:url(' + icUrl[name] + ')"></i>';
+  };
+  UI.icons = Object.keys(ICONS);
+  UI.setIc = (el, name, text) => { if (el) el.innerHTML = UI.ic(name) + esc(text); };
+  for (const el of document.querySelectorAll('[data-ic]')) el.insertAdjacentHTML('afterbegin', UI.ic(el.dataset.ic));
+
   /* ── 도장 (그 장소의 문제를 맞혀야 찍히고, 도토리 3개를 받음) ── */
   const REWARD = 3;
   UI.hasQuiz = p => !!(p && p.quiz && p.quiz.length);
@@ -72,13 +111,14 @@
   ];
 
   /* ── 기록 (이 기기에만) ── */
-  const blank = () => ({ places: {}, books: {}, desk: {}, stamps: {}, acorns: {}, review: {}, did: {}, feat: {}, hat: '', char: 'squirrel' });
+  const blank = () => ({ places: {}, books: {}, desk: {}, stamps: {}, acorns: {}, review: {}, did: {}, feat: {}, quest: {}, hat: '', char: 'squirrel' });
   let state = blank();
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = Object.assign(state, s); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
   UI.seen = (type, id) => !!state[type][id];
   UI.mark = (type, id) => { if (state[type][id]) return false; state[type][id] = 1; save(); renderPanel(); return true; };
-  UI.acorns = () => Object.keys(state.acorns).length + REWARD * W.places.filter(p => state.stamps[p.id]).length;
+  const GIFT = 2;                                           // 주민의 부탁을 들어주면 받는 도토리
+  UI.acorns = () => Object.keys(state.acorns).length + REWARD * W.places.filter(p => state.stamps[p.id]).length + GIFT * Object.keys(state.quest).filter(k => state.quest[k] === 2).length;
   UI.counts = () => {
     const nb = W.library.shelves.reduce((n, s) => n + s.books.length, 0), withQuiz = W.places.filter(UI.hasQuiz);
     return {
@@ -96,8 +136,25 @@
     { id: 'review', name: '복습왕', text: '도장 받은 곳의 문제를 한 번 더 맞히기', of: c => [quizPlaces().filter(p => state.review[p.id]).length, c.stampsAll] },
     { id: 'hello', name: '다정한 여행자', text: '동물 친구 다섯에게 인사하기', of: () => [Object.keys(state.did.hello || {}).length, 5] },
     { id: 'rest', name: '쉬어 가기', text: '긴 의자에 앉아 쉬기', of: () => [state.did.rest ? 1 : 0, 1] },
-    { id: 'night', name: '밤 산책', text: '밤에 다리를 걸어서 건너기', of: () => [state.did.night ? 1 : 0, 1] }
+    { id: 'night', name: '밤 산책', text: '밤에 다리를 걸어서 건너기', of: () => [state.did.night ? 1 : 0, 1] },
+    { id: 'photo', name: '사진 작가', text: '섬의 큰 상징물 앞에서 기념사진 찍기', of: () => [state.did.photo ? 1 : 0, 1] },
+    { id: 'helper', name: '믿음직한 이웃', text: '섬 주민의 부탁을 모두 들어주기', of: () => [UI.quests().filter(v => state.quest[v.kind] === 2).length, UI.quests().length] }
   ];
+  /* ── 주민의 부탁 (data/world.js 의 villagers[].ask). 0 = 아직 못 들음 · 1 = 들음 · 2 = 들어줌 ── */
+  UI.quests = () => (W.villagers || []).filter(v => v.ask && v.ask.need);
+  UI.questOf = id => state.quest[id] || 0;
+  UI.questProg = v => {                                     // [지금까지, 채워야 할 만큼]
+    const a = v.ask.need, c = UI.counts(), cap = (n, all) => [Math.min(n, all), all];
+    if (a.places) return cap(c.places, Math.min(a.places, c.placesAll || a.places));
+    if (a.books) return cap(c.books, Math.min(a.books, c.booksAll || a.books));
+    if (a.stamps) { const ids = a.stamps.filter(id => UI.place(id)); return ids.length ? [ids.filter(id => state.stamps[id]).length, ids.length] : [1, 1]; }
+    if (a.acorns) return cap(Object.keys(state.acorns).length, Math.min(a.acorns, UI.acornAll || a.acorns));
+    if (a.night) return [UI.isNight && UI.isNight() ? 1 : 0, 1];
+    if (a.photo) return [state.did.photo ? 1 : 0, 1];
+    return [1, 1];
+  };
+  UI.questTake = id => { if (state.quest[id]) return false; state.quest[id] = 1; save(); renderPanel(); return true; };
+  UI.questEnd = id => { if (state.quest[id] === 2) return false; const before = UI.acorns(); state.quest[id] = 2; save(); renderPanel(); pop(); newHat(before); return true; };
   let featsReady = false;                                   // 여행을 시작하기 전에는 알림 없이 조용히 맞춰 둠
   const featOf = f => { const [n, all] = f.of(UI.counts()); return { n: Math.min(n, all), all, done: all > 0 && n >= all }; };
   UI.featDone = id => id === 'all' ? UI.feats.every(f => state.feat[f.id]) : !!state.feat[id];
@@ -314,6 +371,7 @@
     panelOpen = on == null ? !panelOpen : on;
     panel.classList.toggle('on', panelOpen); panel.setAttribute('aria-hidden', String(!panelOpen));
     $('noteBtn').setAttribute('aria-expanded', String(panelOpen));
+    if (panelOpen && UI.settings) UI.settings(false);
     if (panelOpen) $('panelX').focus();
   };
   UI.panelOpen = () => panelOpen;
@@ -331,6 +389,15 @@
       const open = h.feat ? UI.featDone(h.feat) : a >= h.need;
       return `<button data-hat="${esc(h.id)}" aria-pressed="${state.hat === h.id}" ${open && UI.has3d ? '' : 'disabled'}>${esc(h.name)}<small>${open ? (state.hat === h.id ? '쓰고 있어요' : '써 보기') : (h.feat ? '도전 과제: ' + (h.feat === 'all' ? '모두 달성' : UI.feats.find(f => f.id === h.feat).name) : '도토리 ' + h.need + '개')}</small></button>`;
     }).join('');
+    { const qs = UI.quests();                               // 주민의 부탁
+      $('askHead').hidden = $('askList').hidden = !qs.length;
+      $('askN').textContent = qs.filter(v => state.quest[v.kind] === 2).length + ' / ' + qs.length;
+      $('askList').innerHTML = qs.map(v => {
+        const s = state.quest[v.kind] || 0, p = UI.questProg(v);
+        return `<li style="--c:#d1493f"><span class="slot${s === 2 ? ' got' : ''}" aria-hidden="true">${s === 2 ? '♥' : s ? '!' : ''}</span>
+        <span><b>${esc(v.name)}</b><small>${s ? esc(v.ask.short || '부탁') : '말을 걸어 부탁을 들어 보세요'}</small></span>
+        <span class="go"><b class="cnt">${s === 2 ? '해결' : s ? (p[0] >= p[1] ? '알리러 가기' : p[0] + ' / ' + p[1]) : ''}</b></span></li>`;
+      }).join(''); }
     $('featN').textContent = UI.featCount() + ' / ' + UI.feats.length;
     $('featList').innerHTML = UI.feats.map(f => {
       const s = featOf(f), done = !!state.feat[f.id], hat = UI.hats.find(h => h.feat === f.id);
@@ -413,7 +480,7 @@
     });
     { const fd = UI.featCount(), fa = UI.feats.length;                             // 도전 과제: 해낸 만큼 금빛 칸
       g.textAlign = 'right'; g.fillStyle = '#7a6a52'; g.font = f11(12); g.fillText('도전 과제 ' + fd + ' / ' + fa, 660, 346);
-      UI.feats.forEach((f, i) => { const x = 664 - (fa - i) * 20, y = 354; g.fillStyle = ink; g.fillRect(x, y, 16, 16); g.fillStyle = state.feat[f.id] ? '#e9b23c' : paper; g.fillRect(x + 2, y + 2, 12, 12); }); }
+      UI.feats.forEach((f, i) => { const x = 663 - (fa - i) * 15, y = 356; g.fillStyle = ink; g.fillRect(x, y, 12, 12); g.fillStyle = state.feat[f.id] ? '#e9b23c' : paper; g.fillRect(x + 2, y + 2, 8, 8); }); }
     const d = new Date();
     g.textAlign = 'right'; g.fillStyle = ink; g.font = f14; g.fillText(d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일', 660, 404);
     g.font = f11(24, true); g.fillText(W.owner, 660, 440);
@@ -436,6 +503,37 @@
   $('certSave').addEventListener('click', () => certCv.toBlob(b => {
     if (!b) return;
     const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = '수학-섬-여행-수료증.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }));
+
+  /* ── 기념사진 (P 또는 「사진」 단추 — world.js 가 그 순간의 화면을 넘겨줌) ── */
+  const photoEl = $('photo'), photoCv = $('photoCanvas');
+  let photoOn = false;
+  UI.photoOpen = () => photoOn;
+  UI.photo = (src, sx, sy, sw, sh, info) => {
+    const g = photoCv.getContext('2d'), w = photoCv.width, h = photoCv.height, who = me(), c = UI.counts(), d = new Date();
+    const f11 = (n, bold) => (bold ? '700 ' : '') + n + 'px Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif';
+    const ink = '#211d2b', tan = '#c69a5d', paper = '#f8eecb', red = '#d1493f';
+    g.imageSmoothingEnabled = false; g.textBaseline = 'alphabetic';
+    g.fillStyle = ink; g.fillRect(0, 0, w, h); g.fillStyle = tan; g.fillRect(6, 6, w - 12, h - 12); g.fillStyle = paper; g.fillRect(12, 12, w - 24, h - 24);
+    g.fillStyle = ink; g.fillRect(24, 24, w - 48, 452);
+    try { g.drawImage(src, sx, sy, sw, sh, 30, 30, w - 60, 440); } catch (e) {}
+    for (const [x, y] of [[18, 18], [w - 33, 18], [18, 467], [w - 33, 467]]) { g.fillStyle = ink; g.fillRect(x, y, 15, 15); g.fillStyle = '#e9b23c'; g.fillRect(x + 3, y + 3, 9, 9); }
+    g.textAlign = 'left'; g.fillStyle = red; g.font = f11(24, true); g.fillText(W.name, 30, 516);
+    g.fillStyle = ink; g.font = f11(15, true); g.fillText(info.where || '', 30, 542);
+    g.fillStyle = '#7a6a52'; g.font = f11(12); g.fillText(who.name + josa(who.name, '와', '과') + ' 함께 · ' + (info.when || ''), 30, 562);
+    g.textAlign = 'right'; g.fillStyle = ink; g.font = f11(15); g.fillText(d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일', w - 30, 516);
+    g.fillStyle = '#7a6a52'; g.font = f11(12); g.fillText('도장 ' + c.stamps + ' / ' + c.stampsAll + ' · ' + W.owner, w - 30, 542);
+    $('photoNote').textContent = info.mark ? '상징물 앞에서 찍었어요!' : UI.featDone('photo') ? '' : '섬의 큰 상징물 앞에서 찍으면 도전 과제가 채워져요.';
+    photoOn = true; photoEl.hidden = false; photoEl.setAttribute('aria-hidden', 'false'); UI.panel(false);
+    if (UI.onPause) UI.onPause(true);
+    $('photoSave').focus();
+  };
+  function closePhoto() { if (!photoOn) return; photoOn = false; photoEl.hidden = true; photoEl.setAttribute('aria-hidden', 'true'); if (UI.onPause) UI.onPause(false); $('scene').focus(); }
+  $('photoX').addEventListener('click', closePhoto);
+  photoEl.addEventListener('click', e => { if (e.target === photoEl) closePhoto(); });
+  $('photoSave').addEventListener('click', () => photoCv.toBlob(b => {
+    if (!b) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = '수학-섬-여행-사진.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }));
 
   /* ── 교사용: 어느 섬을 열어 둘지 (비밀번호) ── */
@@ -482,9 +580,34 @@
   $('teachLineBtn').addEventListener('click', () => copy('teachLine', 'open 줄을 복사했어요.'));
   $('teachNewBtn').addEventListener('click', () => { const v = $('teachNew').value; if (v.length < 4) { UI.toast('네 글자 이상으로 정해 주세요.'); return; } $('teachHash').value = 'teacher: { pass: "' + G.sha(v) + '" },'; $('teachHash').hidden = false; copy('teachHash', '암호 글자를 복사했어요. data/world.js 의 teacher 줄에 붙여 넣으세요.'); });
 
+  /* ── 계절 고르기 (여행 수첩) — 풍경을 새로 짓느라 화면을 다시 엶. 선생님이 주소로 계절을 정해 두었으면 잠김 ── */
+  const SNAME = { auto: '날짜에 맞춰', spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' }, RKEY = 'math-world-resume';
+  {
+    const box = $('seasonList');
+    box.innerHTML = Object.keys(SNAME).map(k => `<button type="button" data-season="${k}" aria-pressed="${G.seasonPick === k}" ${G.seasonLocked ? 'disabled' : ''}>${UI.ic({ auto: 'cal', spring: 'flower', summer: 'melon', autumn: 'leaf', winter: 'snowman' }[k])}${SNAME[k]}<small>${k === 'auto' ? '오늘은 ' + SNAME[G.today] : k === G.season ? '지금 풍경' : '바꿔 보기'}</small></button>`).join('');
+    $('seasonNote').textContent = G.seasonLocked ? '선생님이 계절을 정해 두었어요.' : '계절을 고르면 풍경을 새로 그리느라 화면이 잠깐 다시 열려요.';
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button[data-season]'); if (!b || b.disabled || b.dataset.season === G.seasonPick) return;
+      G.setSeason(b.dataset.season);
+      try { sessionStorage.setItem(RKEY, JSON.stringify(UI.spot ? UI.spot() : [])); } catch (err) {}
+      location.reload();
+    });
+  }
+
+  /* ── 설정 창 (때·날씨·소리·화면·계절) — 화면 위 「설정」 단추로 여닫음. 바깥을 누르면 닫힘 ── */
+  const setBox = $('setBox');
+  let setOn = false;
+  UI.settings = on => {
+    setOn = on == null ? !setOn : !!on; setBox.hidden = !setOn; $('setBtn').setAttribute('aria-expanded', String(setOn));
+    if (setOn) { UI.panel(false); $('setX').focus(); } else if (document.activeElement && setBox.contains(document.activeElement)) $('scene').focus();
+  };
+  $('setBtn').addEventListener('click', () => UI.settings());
+  $('setX').addEventListener('click', () => UI.settings(false));
+  document.addEventListener('pointerdown', e => { if (setOn && !(e.target.closest && e.target.closest('#setBox, #setBtn'))) UI.settings(false); }, true);
+
   /* ── 소리 단추 ── */
   const soundBtn = $('soundBtn');
-  function showSound() { soundBtn.setAttribute('aria-pressed', String(SFX.on())); soundBtn.textContent = SFX.on() ? '♪ 소리 켬' : '♪ 소리 끔'; }
+  function showSound() { soundBtn.setAttribute('aria-pressed', String(SFX.on())); UI.setIc(soundBtn, SFX.on() ? 'note' : 'mute', SFX.on() ? '켬' : '끔'); soundBtn.setAttribute('aria-label', SFX.on() ? '소리 켬' : '소리 끔'); }
   soundBtn.addEventListener('click', () => { SFX.set(!SFX.on()); showSound(); if (SFX.on()) SFX.start(); });
   showSound();
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button')) SFX.play('click'); }, true);
@@ -492,7 +615,14 @@
   /* ── 시작 화면 ── */
   const intro = $('intro');
   UI.start = () => { featsReady = true; SFX.start(); intro.classList.add('gone'); intro.setAttribute('aria-hidden', 'true'); $('scene').focus(); };
-  UI.ready = () => { UI.has3d = true; renderPanel(); const b = $('startBtn'); b.disabled = false; b.textContent = '▶ 여행 떠나기'; b.focus(); };
+  UI.ready = () => {
+    UI.has3d = true; renderPanel(); const b = $('startBtn'); b.disabled = false; b.textContent = '▶ 여행 떠나기'; b.focus();
+    let back = null; try { back = sessionStorage.getItem(RKEY); sessionStorage.removeItem(RKEY); } catch (e) {}
+    if (back) {                                             // 계절을 바꾸고 돌아온 길: 첫 화면을 건너뛰고 있던 자리에서 이어 감
+      UI.start(); UI.toast(SNAME[G.season] + ' 풍경으로 바꿨어요');
+      const go = () => SFX.start(); addEventListener('pointerdown', go, { once: true }); addEventListener('keydown', go, { once: true });
+    }
+  };
   UI.no3d = why => {
     $('startBtn').hidden = true; $('introState').textContent = why || '이 기기에서는 3D 지도를 열 수 없어요. 목록으로 모든 곳을 열 수 있습니다.';
     for (const id of ['mapBtn', 'hint', 'acornChip', 'mini', 'quest', 'charBox', 'charBox2']) $(id).hidden = true;
@@ -504,6 +634,7 @@
   renderChars();
   document.addEventListener('keydown', e => {
     if (certOn) { e.stopPropagation(); if (e.key === 'Escape') closeCert(); return; }
+    if (photoOn) { e.stopPropagation(); if (e.key === 'Escape') closePhoto(); return; }
     if (teachOn) { e.stopPropagation(); if (e.key === 'Escape') teachClose(); return; }   // 이름을 적는 동안에도 캐릭터가 움직이지 않게
     if (qz) {                                   // 문제 창이 떠 있는 동안에는 캐릭터가 움직이지 않게
       e.stopPropagation();
@@ -512,7 +643,7 @@
       return;
     }
     if (e.key !== 'Escape') return;
-    if (viewerOpen) UI.closeViewer(); else if (panelOpen) UI.panel(false);
+    if (setOn) UI.settings(false); else if (viewerOpen) UI.closeViewer(); else if (panelOpen) UI.panel(false);
   });
   renderPanel();
 

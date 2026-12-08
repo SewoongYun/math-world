@@ -41,14 +41,15 @@
   const def = tidy(Array.isArray(W.open) ? W.open : W.islands.filter(i => i.open !== false).map(i => i.id));
   const sign = (list, s) => sha(list.join('.') + (s && s !== 'auto' ? '~' + s : '') + '|' + pass).slice(0, 10);
 
-  let open = null, from = 'default', pick = okS(W.season);
+  let open = null, from = 'default', pick = okS(W.season), locked = false;
   try {
     const q = new URLSearchParams(location.search), o = q.get('open');
     if (o != null) { const list = tidy(o.split('.')), s = okS(q.get('s')); if (q.get('k') === sign(list, s)) { open = list; from = 'link'; pick = s; } }
     if (!open) {
       const s = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(s)) { open = tidy(s); from = 'device'; }
-      const ss = localStorage.getItem(KEY2); if (ss) pick = okS(ss);
     }
+    locked = from === 'link' && pick !== 'auto';                 // 주소에 계절이 적혀 있으면 그대로
+    if (!locked) { const ss = localStorage.getItem(KEY2); if (ss) pick = okS(ss); }
   } catch (e) { /* 저장소를 못 쓰는 곳에서는 기본값 */ }
   if (!open) open = def;
 
@@ -72,7 +73,8 @@
 
   window.GATE = {
     all, def, open, from, sha, stranded, tidy,
-    season: pick === 'auto' ? byDate() : pick, seasonPick: pick, today: byDate(),
+    season: pick === 'auto' ? byDate() : pick, seasonPick: pick, today: byDate(), seasonLocked: locked,
+    setSeason(s) { try { localStorage.setItem(KEY2, okS(s)); } catch (e) {} },
     check: pw => !!pass && sha(String(pw)) === pass,
     save(list, s) { try { localStorage.setItem(KEY, JSON.stringify(tidy(list))); localStorage.setItem(KEY2, okS(s)); } catch (e) {} },
     clear() { try { localStorage.removeItem(KEY); localStorage.removeItem(KEY2); } catch (e) {} },

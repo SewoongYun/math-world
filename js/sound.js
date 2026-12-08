@@ -53,6 +53,7 @@
     dusk: t => { seq('triangle', [79, 76, 72, 69], t, .13, .34, .07); tone('sine', midi(57), 0, t, .9, .06); },
     night: t => { seq('sine', [76, 72, 67, 64], t, .16, .5, .08); seq('sine', [91, 96], t + .7, .12, .4, .035); },
     feat: t => { seq('square', [76, 79, 84, 88, 91], t, .075, .16, .045); seq('triangle', [48, 55, 60], t, .15, .3, .1); tone('triangle', midi(96), 0, t + .42, .8, .06); noise(t + .4, .5, .03, 6000); },      // 도전 과제 달성
+    snap: t => { tone('square', 1900, 0, t, .018, .03); noise(t, .035, .13, 7000); noise(t + .1, .07, .1, 3200); },      // 사진기 셔터
     hat: t => { seq('triangle', [84, 88, 91, 96], t, .06, .2, .07); tone('sine', midi(100), 0, t + .26, .5, .04); },      // 새 모자가 열림
     fanfare: t => { seq('square', [72, 72, 72, 76, 79, 76, 79, 84], t, .13, .2, .05); seq('triangle', [48, 48, 55, 60], t, .26, .3, .1); tone('triangle', midi(84), 0, t + 1.04, .9, .08); }
   };
@@ -129,10 +130,24 @@
       nextOwl = t + 14 + Math.random() * 16;
     }
   }
+  /* 빗소리: 고르게 쏟아지는 소리. 도서관 안과 바닷속에서는 멀리서 들리듯 작게, 겨울의 함박눈은 소리 없이 */
+  let wx = 'clear', rainG = null;
+  function rainy() {
+    const want = wx === 'rain' && !WINTER ? (theme === THEMES.library || theme === THEMES.aqua ? .22 : 1) : 0;
+    if (!rainG) {
+      if (!want) return;
+      rainG = ctx.createGain(); rainG.gain.value = 0; rainG.connect(master);
+      const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); src.buffer = buf; src.loop = true;
+      hp.type = 'highpass'; hp.frequency.value = 900; lp.type = 'lowpass'; lp.frequency.value = 5200;
+      src.connect(hp); hp.connect(lp); lp.connect(rainG); src.start();
+    }
+    rainG.gain.setTargetAtTime(.04 * want, ctx.currentTime, .8);
+  }
   function schedule() {
     if (!ctx || !playing) return;
     if (!bus) { bus = ctx.createGain(); bus.connect(music); }
-    ambient();
+    ambient(); rainy();
     const T = theme, M = mood(), BEAT = T.beat * M.slow;
     while (nextT < ctx.currentTime + .6) {
       const s = stepN % 64, bar = s >> 3, k = s & 7, ch = CH[bar === 6 && k >= 4 && T.turn ? T.turn : T.bars[bar]], t = Math.max(nextT, ctx.currentTime + .02);
@@ -172,6 +187,7 @@
     on: () => on,
     theme: setTheme,                                                                                          // 섬·건물에 따라 배경음 바꾸기 (world.js 가 부름)
     time(name) { if (!MOODS[name] || name === tod) return; tod = name; tint(); },                               // 낮·저녁·밤에 따라 배경음 분위기 바꾸기 (world.js 가 부름)
+    weather(name) { wx = name; },                                                                             // 날씨에 따라 빗소리 (world.js 가 부름. 다음 박자에 반영)
     start() { if (!ensure()) return; if (ctx.state === 'suspended') ctx.resume(); playing = true; tint(); sync(); },   // 여행을 시작할 때(누르는 순간) 부름
     hold(h) { held = !!h; sync(); },                                                                          // 작품을 보는 동안 배경음 멈춤
     set(v) { on = !!v; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {} if (ctx) master.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, .03); sync(); },

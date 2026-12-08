@@ -53,10 +53,10 @@ async function main() {
   const rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(4, 4) });
   const post = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false,
-    uniforms: { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, texel: { value: new THREE.Vector2(1, 1) }, off: { value: new THREE.Vector2(0, 0) }, edge: { value: .8 / (FAR - NEAR) } },
+    uniforms: { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, texel: { value: new THREE.Vector2(1, 1) }, off: { value: new THREE.Vector2(0, 0) }, edge: { value: .8 / (FAR - NEAR) }, fog: { value: 0 }, ft: { value: 0 }, fogC: { value: new THREE.Color('#e6edf0') } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `
-      uniform sampler2D tColor, tDepth; uniform vec2 texel, off; uniform float edge; varying vec2 vUv;
+      uniform sampler2D tColor, tDepth; uniform vec2 texel, off; uniform float edge, fog, ft; uniform vec3 fogC; varying vec2 vUv;
       float b2(vec2 p) { return mod(2. * p.x + 3. * p.y, 4.); }
       float bayer(vec2 p) { vec2 q = floor(mod(p, 4.)); return (4. * b2(mod(q, 2.)) + b2(floor(q / 2.))) / 16.; }
       void main() {
@@ -68,6 +68,7 @@ async function main() {
         c = mix(c, c * vec3(.52, .6, .95), (1. - smoothstep(.1, .6, l)) * .55);   // 그늘은 푸른 보랏빛으로
         c = mix(vec3(l), c, 1.1) * vec3(1.05, 1., .93);                           // 살짝 진하게, 따뜻한 햇빛
         if (f - d > edge) c = mix(mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.35) * vec3(.5, .43, .54), vec3(.13, .1, .17), .22);   // 앞쪽 물체의 가장자리에 외곽선: 검정 대신 그 물체 색을 어둡고 진하게
+        if (fog > 0.) c = mix(c, fogC, fog * (.3 + .3 * (.5 + .5 * sin(vUv.x * 5. + ft * .13 + sin(vUv.y * 7. - ft * .09) * 1.6))));   // 안개: 천천히 흘러가는 옅고 짙은 띠
         c = floor(c * 22. + .5 + (bayer(gl_FragCoord.xy + off) - .5) * .9) / 22.;       // 색 단계를 줄이고 점묘로 메움
         gl_FragColor = vec4(c, 1.);
       }`
@@ -81,7 +82,7 @@ async function main() {
     renderer.setSize(RW, RH, false); rt.setSize(RW, RH); post.uniforms.texel.value.set(1 / RW, 1 / RH);
     canvas.style.width = RW * PX + 'px'; canvas.style.height = RH * PX + 'px'; canvas.style.left = canvas.style.top = -PX + 'px';
   }
-  function draw() { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
+  function draw() { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); if (snapNow) { snapNow = false; shoot(); } }
 
   /* 계절: 날짜에 따라 (교사용 창에서 바꿀 수 있음, gate.js) */
   const SN = SEASONS[window.GATE && window.GATE.season] ? window.GATE.season : 'summer', SE = SEASONS[SN];
@@ -168,25 +169,36 @@ async function main() {
   sea.rotation.x = -Math.PI / 2; sea.position.y = SEA_Y; sea.renderOrder = 1; scene.add(sea);
 
   /* ── 하루의 때: 낮 → 저녁 → 밤 ──
-     오른쪽 위 단추로 바꾸고(이 기기에 기억), 고른 적이 없으면 실제 시각을 따름. 햇빛·하늘빛·바다 색이 천천히 바뀌고, 어두울수록 창과 등불이 밝아짐 */
+     「설정」에서 바꾸고(이 기기에 기억), 고른 적이 없으면 실제 시각을 따름. 햇빛·하늘빛·바다 색이 천천히 바뀌고, 어두울수록 창과 등불이 밝아짐 */
   const TOD = {
-    day:   { name: '낮',   mark: '☀', sky: SE.sky,    ground: SE.ground, sun: SE.sun,    hemi: 1.5,  sunI: 2.7, bg: '#2d6f8e', sea: '#3f93ad', bed: '#1d5670', glow: 1,   fly: 0 },
-    dusk:  { name: '저녁', mark: '◐', sky: '#cdc4ee', ground: '#6a6aa2', sun: '#ffc6a2', hemi: 1.3, sunI: 1.4, bg: '#3b4c7c', sea: '#6c7fb2', bed: '#33406e', glow: 1.9, fly: .5 },
-    night: { name: '밤',   mark: '☾', sky: '#7a8ce6', ground: '#262d58', sun: '#aab9ff', hemi: 1,    sunI: .9,  bg: '#101d3a', sea: '#21457a', bed: '#0e2148', glow: 2.6, fly: 1 }
+    day:   { name: '낮',   mark: '☀', sky: SE.sky,    ground: SE.ground, sun: SE.sun,    hemi: 1.5,  sunI: 2.7, bg: '#2d6f8e', sea: '#3f93ad', bed: '#1d5670', glow: 1,   fly: 0,  fogc: '#e6edf0' },
+    dusk:  { name: '저녁', mark: '◐', sky: '#cdc4ee', ground: '#6a6aa2', sun: '#ffc6a2', hemi: 1.3, sunI: 1.4, bg: '#3b4c7c', sea: '#6c7fb2', bed: '#33406e', glow: 1.9, fly: .5, fogc: '#cfc6de' },
+    night: { name: '밤',   mark: '☾', sky: '#7a8ce6', ground: '#262d58', sun: '#aab9ff', hemi: 1,    sunI: .9,  bg: '#101d3a', sea: '#21457a', bed: '#0e2148', glow: 2.6, fly: 1,  fogc: '#55608c' }
   };
-  const TKEY = 'math-world-time', TCOL = ['sky', 'ground', 'sun', 'bg', 'sea', 'bed'], TNUM = ['hemi', 'sunI', 'glow', 'fly'], todC = new THREE.Color();
+  const TKEY = 'math-world-time', TCOL = ['sky', 'ground', 'sun', 'bg', 'sea', 'bed', 'fogc'], TNUM = ['hemi', 'sunI', 'glow', 'fly'], todC = new THREE.Color();
   let todName = 'day';
   try { const s = localStorage.getItem(TKEY), h = new Date().getHours(); todName = TOD[s] ? s : h >= 20 || h < 6 ? 'night' : h >= 17 ? 'dusk' : 'day'; } catch (e) {}
   const todNow = {}; for (const k of TCOL) todNow[k] = new THREE.Color(TOD[todName][k]); for (const k of TNUM) todNow[k] = TOD[todName][k];
-  const todShow = () => { const b = $('todBtn'); if (b) b.textContent = TOD[todName].mark + ' ' + TOD[todName].name; };
+  const todShow = () => { for (const b of document.querySelectorAll('#todSeg button')) b.setAttribute('aria-pressed', String(b.dataset.tod === todName)); };
   const setTod = (name, keep) => { if (!TOD[name]) return; todName = name; todShow(); SFX.time(name); if (keep) try { localStorage.setItem(TKEY, name); } catch (e) {} };
-  if ($('todBtn')) $('todBtn').addEventListener('click', () => { const o = ['day', 'dusk', 'night']; setTod(o[(o.indexOf(todName) + 1) % 3], true); SFX.play(todName); UI.toast(todName === 'day' ? '해가 높이 떴어요' : todName === 'dusk' ? '노을이 지고 불이 하나둘 켜져요' : '밤이 되었어요. 창마다 불빛이 환해요'); });
+  if ($('todSeg')) $('todSeg').addEventListener('click', e => { const b = e.target.closest('button[data-tod]'); if (!b || b.dataset.tod === todName) return; setTod(b.dataset.tod, true); SFX.play(todName); UI.toast(todName === 'day' ? '해가 높이 떴어요' : todName === 'dusk' ? '노을이 지고 불이 하나둘 켜져요' : '밤이 되었어요. 창마다 불빛이 환해요'); });
   todShow(); SFX.time(todName);
+  UI.isNight = () => todName === 'night';
+  /* ── 날씨: 맑음 · 비(겨울에는 함박눈) · 안개. 「설정」에서 바꾸고 이 기기에 기억 ── */
+  const WX = { clear: { name: '맑음', mark: '☼' }, rain: SN === 'winter' ? { name: '함박눈', mark: '❄' } : { name: '비', mark: '☂' }, fog: { name: '안개', mark: '▒' } };
+  const WKEY = 'math-world-weather', wxNow = { rain: 0, fog: 0 };
+  let wxName = 'clear';
+  try { const s = localStorage.getItem(WKEY); if (WX[s]) wxName = s; } catch (e) {}
+  const wxShow = () => { for (const b of document.querySelectorAll('#wxSeg button')) { UI.setIc(b, b.dataset.wx === 'rain' && SN === 'winter' ? 'snow' : b.dataset.wx, WX[b.dataset.wx].name); b.setAttribute('aria-pressed', String(b.dataset.wx === wxName)); } };
+  const setWx = (name, keep) => { if (!WX[name]) return; wxName = name; wxShow(); SFX.weather(name); if (keep) try { localStorage.setItem(WKEY, name); } catch (e) {} };
+  if ($('wxSeg')) $('wxSeg').addEventListener('click', e => { const b = e.target.closest('button[data-wx]'); if (!b || b.dataset.wx === wxName) return; setWx(b.dataset.wx, true); UI.toast(wxName === 'clear' ? '날이 갰어요' : wxName === 'fog' ? '안개가 자욱해요. 등불이 하나둘 켜져요' : SN === 'winter' ? '함박눈이 펑펑 내려요' : '비가 내려요. 우산을 펴요'); });
+  wxShow(); SFX.weather(wxName);
   function todStep(dt, under) {
     const map = mapOn || mapT > .02, T = TOD[mapOn ? 'day' : todName], k = 1 - Math.exp(-dt * (map ? 7 : 1.3));      // 지도를 펼 때는 밤에도 낮처럼 밝게
     for (const key of TCOL) todNow[key].lerp(todC.set(T[key]), k);
     for (const key of TNUM) todNow[key] += (T[key] - todNow[key]) * k;
-    const g = under ? 1 : todNow.glow;                      // 바닷속에서는 불빛을 그대로
+    const wk = 1 - Math.exp(-dt * 1.6); wxNow.rain += ((wxName === 'rain' ? 1 : 0) - wxNow.rain) * wk; wxNow.fog += ((wxName === 'fog' ? 1 : 0) - wxNow.fog) * wk;
+    const g = under ? 1 : todNow.glow + (map ? 0 : (wxNow.rain + wxNow.fog) * .45);      // 바닷속에서는 불빛을 그대로. 궂은 날에는 낮에도 등불이 살짝 켜짐
     if (Math.abs(g - LIGHT.k) > .01) { LIGHT.k = g; for (const m of LIGHT.list) m.opacity = m.userData.night ? m.userData.base * clamp((g - 1) / 1.6, 0, 1) : Math.min(1, m.userData.base * g); }
   }
   /* 밤에 떠다니는 반딧불이 (겨울에는 쉼) */
@@ -419,11 +431,37 @@ async function main() {
     for (const arm of c.arms) arm.rotation.x = -.4;
     const t = tag([v.name], '#3a2a22'); t.position.set(x, 4.3, z); scene.add(t);
     circles.push([x, z, .75]); keepouts.push([x, z, 2.6]);
-    let n = 0;
-    const says = v.says && v.says.length ? v.says : ['안녕!'];
+    let n = 0, ctxKey = '';
+    const base = v.says && v.says.length ? v.says : ['안녕!'], ask = v.ask && v.ask.need ? v.ask : null, qid = v.kind;
+    const ctx = () => todName + wxName + (v.allDone ? UI.counts().stamps : '');
+    const lines = () => {                                    // 날씨·때에 맞는 말을 먼저 건넴
+      const pre = [];
+      if (wxName !== 'clear' && v[wxName]) pre.push(v[wxName]);
+      if (todName !== 'day' && v[todName]) pre.push(v[todName]);
+      if (v.allDone) { const c = UI.counts(); if (c.stampsAll && c.stamps === c.stampsAll) pre.push(v.allDone); }
+      return pre.concat(base);
+    };
+    let says = lines();
     const page = () => { it.text = says[n]; it.more = n < says.length - 1; it.kicker = '섬 주민' + (says.length > 1 ? ' · ' + (n + 1) + '/' + says.length : ''); };
-    const it = { x, z, r: 3.6, npc: true, title: v.name, color: v.color || '#6b4a2f', actions: says.length > 1 ? [{ label: () => it.more ? '이야기 더 듣기' : '처음부터 다시 듣기', run: () => { n = (n + 1) % says.length; page(); SFX.play('talk'); emote(it.who, n % 2 ? 'note' : 'dots', 1.4); } }] : [] };
-    page();
+    const tell = (text, kicker) => { it.text = text; it.more = false; it.kicker = kicker; };
+    const acts = [];
+    if (base.length > 1) acts.push({ label: () => it.more ? '이야기 더 듣기' : '처음부터 다시 듣기', run: () => { n = (n + 1) % says.length; page(); SFX.play('talk'); emote(it.who, n % 2 ? 'note' : 'dots', 1.4); } });
+    if (ask) acts.push({ key: 'R',                            // 부탁: 듣기 → 해내고 돌아와 알리기 → 도토리
+      label: () => { const s = UI.questOf(qid), p = UI.questProg(v); return s === 2 ? '♥ 부탁 해결' : s === 1 ? (p[0] >= p[1] ? '부탁 들어줬어요!' : '부탁 다시 듣기') : '부탁 들어 보기'; },
+      run: () => {
+        const s = UI.questOf(qid), p = UI.questProg(v);
+        if (s === 2) { tell(ask.done, '부탁 해결'); emote(it.who, 'heart', 1.6); SFX.play('talk'); }
+        else if (s === 1 && p[0] >= p[1]) { UI.questEnd(qid); tell(ask.done, '부탁 해결 · 도토리 +2'); emote(it.who, 'heart', 2.2); emote(null, 'spark', 2.2); it.who.wave = 1.5; SFX.play('hat'); UI.toast(v.name + '의 부탁을 들어줬어요! 도토리 +2'); }
+        else { const fresh = UI.questTake(qid); tell(ask.text + (p[1] > 1 ? ' (지금 ' + p[0] + ' / ' + p[1] + ')' : ''), '부탁'); emote(it.who, 'ask', 1.6); SFX.play('talk'); if (fresh) UI.toast('부탁을 받았어요. 여행 수첩에 적어 둘게요'); }
+        if (it.quest) it.quest();
+      } });
+    const it = { x, z, r: 3.6, npc: true, title: v.name, color: v.color || '#6b4a2f', actions: acts,
+      focus: on => { if (!on) return; const k = ctx(); if (k !== ctxKey) { ctxKey = k; says = lines(); n = 0; } page(); } };
+    page(); ctxKey = ctx();
+    if (ask) {                                               // 들어줄 부탁이 있으면 머리 위에 느낌표
+      const b = tag(['!'], '#d1493f'); b.position.set(x, 5.5, z); scene.add(b);
+      it.quest = () => { const s = UI.questOf(qid), p = UI.questProg(v); b.visible = s === 0 || (s === 1 && p[0] >= p[1]); }; it.quest();
+    }
     items.push(it); c.kid.userData.item = it; pickRoots.push(c.kid);
     it.who = { c, x, z, ph: x * .7 + z, wave: 0 }; npcs.push(it.who);
   }
@@ -599,6 +637,8 @@ async function main() {
   }
 
   const pl = { x: HOME.x, z: HOME.z + 7, y: 0, vy: 0, heading: Math.PI, phase: 0, moving: 0 };
+  try { const s = JSON.parse(sessionStorage.getItem('math-world-resume') || 'null'); if (s && isFinite(s[0]) && isFinite(s[1]) && islandAt(s[0], s[1])) { pl.x = s[0]; pl.z = s[1]; pl.heading = +s[2] || 0; } } catch (e) {}      // 계절을 바꾸고 돌아온 길
+  UI.spot = () => [Math.round(pl.x * 10) / 10, Math.round(pl.z * 10) / 10, Math.round(pl.heading * 100) / 100];
   const marker = new THREE.Mesh(new THREE.RingGeometry(.45, .75, 4), new THREE.MeshBasicMaterial({ color: '#ffe36a', transparent: true, opacity: .9, depthWrite: false }));
   marker.rotation.x = -Math.PI / 2; marker.visible = false; scene.add(marker);
   const me = tag(['▼ 나'], '#d1493f'); me.userData.mapOnly = true; scene.add(me);
@@ -613,7 +653,7 @@ async function main() {
   const promptEl = $('prompt'), pScreen = $('pScreen'), psg = pScreen.getContext('2d');
   function renderPrompt() {
     const it = cur;
-    if (!it || mapOn || riding || watching) { promptEl.classList.remove('on'); return; }
+    if (!it || mapOn || riding || watching) { promptEl.classList.remove('on'); document.body.style.setProperty('--ph', '0px'); return; }
     promptEl.style.setProperty('--pc', it.color || '#b8432f');
     $('pKicker').textContent = it.kicker || ''; $('pTitle').textContent = it.title; $('pText').innerHTML = UI.math(it.text || '') + (it.npc ? (it.more ? '<i class="pMore">▼</i>' : '<i class="pEnd">끝</i>') : '');
     const chips = $('pChips'); chips.replaceChildren(...(it.chips || []).map(c => Object.assign(document.createElement('li'), { textContent: c })));
@@ -632,7 +672,7 @@ async function main() {
       return b;
     }));
     acts.hidden = !(it.actions || []).length;
-    promptEl.classList.add('on');
+    promptEl.classList.add('on'); document.body.style.setProperty('--ph', promptEl.offsetHeight + 'px');
   }
   function act(i) { if (!cur || mapOn || riding) return; const a = cur.actions && cur.actions[i]; if (!a) return; a.run(); renderPrompt(); }
   function setCur(it) {
@@ -766,6 +806,7 @@ async function main() {
   $('mapBtn').addEventListener('click', () => { setMap(!mapOn); canvas.focus(); });
   $('sitBtn').addEventListener('click', () => { if (started() && !mapOn) sitHere(); canvas.focus(); });
   $('waveBtn').addEventListener('click', () => { doWave(); canvas.focus(); });
+  $('snapBtn').addEventListener('click', () => { snap(); canvas.focus(); });
   $('mini').addEventListener('click', () => { setMap(!mapOn); canvas.focus(); });
 
   /* 작은 지도 */
@@ -810,6 +851,7 @@ async function main() {
       UI.banner(i.name, i === HOME ? SE.name + ' · 여행이 시작되는 곳' : here.length ? '도장 ' + here.filter(p => UI.stamped(p.id)).length + ' / ' + here.length : i === HOME ? '여행이 시작되는 곳' : '곧 새 체험이 생겨요');
       lastIsl = i;
     }
+    for (const it of items) if (it.quest) it.quest();
     quest = null; let bd = 1e9;
     for (const id in built) { const q = built[id]; if (!UI.hasQuiz(q.p) || UI.stamped(id)) continue; const d = Math.hypot(q.entry[0] - pl.x, q.entry[1] - pl.z); if (d < bd) { bd = d; quest = q; } }
     const el = $('quest');
@@ -825,7 +867,23 @@ async function main() {
   const cam = { yaw: 0, pitch: .92, dist: 14 }, look = V(pl.x, 1.2, pl.z);
   let vhNow = cam.dist * 1.25;
   const keys = new Set();
-  const typing = () => UI.viewerOpen() || UI.quizOpen() || UI.certOpen() || UI.teachOpen() || !started();
+  /* 휴대폰: 엄지로 미는 조이스틱 (화면 왼쪽 아래). 땅을 눌러 걷기와 함께 쓸 수 있음 */
+  const stick = { x: 0, y: 0, id: null, cx: 0, cy: 0 }, stickEl = $('stick'), stickOn = () => Math.hypot(stick.x, stick.y) > .22;
+  if (stickEl) {
+    stickEl.hidden = !coarse;
+    const knob = stickEl.firstElementChild, SR = 34;
+    const put = e => { let dx = e.clientX - stick.cx, dy = e.clientY - stick.cy; const d = Math.hypot(dx, dy); if (d > SR) { dx *= SR / d; dy *= SR / d; } stick.x = dx / SR; stick.y = dy / SR; knob.style.transform = `translate(${Math.round(dx)}px,${Math.round(dy)}px)`; };
+    const end = e => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
+    stickEl.addEventListener('pointerdown', e => {
+      if (stick.id != null) return;
+      const r = stickEl.getBoundingClientRect(); stick.id = e.pointerId; stick.cx = r.left + r.width / 2; stick.cy = r.top + r.height / 2;      // 누른 순간의 가운데를 기억 (대화창이 떠서 자리가 바뀌어도 방향이 튀지 않게)
+      try { stickEl.setPointerCapture(e.pointerId); } catch (err) {}
+      put(e); e.preventDefault(); $('hint').classList.add('off');
+    });
+    stickEl.addEventListener('pointermove', e => { if (e.pointerId === stick.id) put(e); });
+    stickEl.addEventListener('pointerup', end); stickEl.addEventListener('pointercancel', end);
+  }
+  const typing = () => UI.viewerOpen() || UI.quizOpen() || UI.certOpen() || UI.teachOpen() || UI.photoOpen() || !started();
   addEventListener('keydown', e => {
     if (typing() || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase(), onStage = document.activeElement === canvas || document.activeElement === document.body;
@@ -835,6 +893,8 @@ async function main() {
     if (k === ' ' && pl.y === 0 && !mapOn && !riding && !seat) { pl.vy = 8.5; SFX.play('jump'); }
     if (k === 'z' && !e.repeat && !mapOn) sitHere();
     if (k === 'x' && !e.repeat) doWave();
+    if (k === 'p' && !e.repeat) snap();
+    if (k === 'r' && !e.repeat && cur && cur.actions && !mapOn) { const i = cur.actions.findIndex(a => a.key === 'R'); if (i > 0) act(i); }
     if (k === 'q' && !e.repeat && !mapOn && !riding && cur && cur.place && cur.quiz) UI.quiz(cur.place.id);
     if (k === 'm' && !e.repeat) setMap(!mapOn);
     if (k === 'c' && !e.repeat && mapOn) setLinks(!linksOn);
@@ -912,6 +972,28 @@ async function main() {
       im.instanceMatrix.needsUpdate = true;
     };
   })() : null;
+  /* ── 비 (겨울에는 함박눈): 날씨 단추로 켬. 비 오는 동안에는 우산을 씀 ── */
+  const wet = !matchMedia('(prefers-reduced-motion: reduce)').matches ? (() => {
+    const tall = innerWidth < innerHeight, N = coarse ? 120 : 190, BW = tall ? 28 : 50, BH = 24, BD = tall ? 44 : 36, snowy = SN === 'winter';      // 세로 화면(휴대폰)에서는 좁고 깊은 상자에 모아서 내림
+    const im = new THREE.InstancedMesh(snowy ? new THREE.BoxGeometry(.22, .22, .22) : new THREE.BoxGeometry(.06, 1.1, .06), new THREE.MeshBasicMaterial({ color: snowy ? '#ffffff' : '#cfe4ff', transparent: true, opacity: snowy ? .95 : .75, depthWrite: false }), N);
+    im.frustumCulled = false; im.renderOrder = 6; im.visible = false; scene.add(im);
+    const fs = [], wrap = (v, c, w) => c + ((((v - c + w / 2) % w) + w) % w) - w / 2, tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, snowy ? 0 : .13));
+    for (let k = 0; k < N; k++) fs.push({ x: Math.random() * BW, y: Math.random() * BH, z: Math.random() * BD, v: snowy ? 3.2 + Math.random() * 2 : 24 + Math.random() * 9, ph: Math.random() * TAU });
+    return (dt, amount) => {
+      im.visible = amount > .03; if (!im.visible) return;
+      const n = Math.ceil(N * amount);
+      fs.forEach((f, k) => {
+        if (k >= n) { im.setMatrixAt(k, zeroM); return; }
+        f.y -= f.v * dt; if (f.y < 0) f.y += BH;
+        f.x += (snowy ? Math.sin(time * 1.1 + f.ph) * 1.4 + .8 : 3.4) * dt;
+        m4.compose(tmp.set(wrap(f.x, look.x, BW), f.y, wrap(f.z, look.z, BD)), tilt, one); im.setMatrixAt(k, m4);
+      });
+      im.instanceMatrix.needsUpdate = true;
+    };
+  })() : null;
+  const umb = new THREE.Group(); umb.visible = false; scene.add(umb);
+  { const ug = new THREE.Group(); ug.position.set(.55, 1.4, 0); ug.rotation.x = -.4; umb.add(ug);      // 어깨에 걸치듯 뒤로 기울여서, 위에서 내려다봐도 얼굴이 가리지 않게
+    ug.add(Cyl(.045, .045, 3, '#6b4a2f', 0, 0, 0, 6), mesh(new THREE.ConeGeometry(1.15, .55, 8), '#d1493f', 0, 3.2, 0), Cyl(1.17, 1.17, .07, '#f4efe2', 0, 2.9, 0, 8), S(.09, '#f4efe2', 0, 3.52, 0)); }
   let muse = 0, museN = -1;
   let idle = 0, hold = 0, hudT = 0, miniT = 0, hopN = 0, seaT = 0, rise = 0;
   function update(dt) {
@@ -930,7 +1012,7 @@ async function main() {
       if (sit > .9 && Math.random() < dt * 14) puff(pl.x, pl.y + .15, pl.z, 1, '#fff6d8', .5);
       if (r.t >= r.dur) { stopRide(false); if (!r.walk) { puff(pl.x, .2, pl.z, 6, '#f3e9cf'); SFX.play('land'); emote(null, 'heart', 1.6); } lean = 0; sit = 0; }
     } else if (seat) {                                        // 앉아 있는 중 (벤치·바닥): 걸으려 하면 일어남
-      const s = seat, go = !mapOn && started() && (target || ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].some(k => keys.has(k)));
+      const s = seat, go = !mapOn && started() && (target || stickOn() || ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].some(k => keys.has(k)));
       if (go && s.t > .3) standUp();
       if (doorT > 0) { seat = null; pl.y = 0; }
       else if (s.out == null) {
@@ -945,8 +1027,9 @@ async function main() {
     } else if (doorT > 0 && door) {                                  // 문 안으로 걸어 들어가는 중
       doorT -= dt; const dx = door.p.at[0] - pl.x, dz = door.p.at[1] - pl.z, d = Math.hypot(dx, dz) || 1; vx = dx / d * .42; vz = dz / d * .42;
     } else if (!mapOn && started()) {
-      const ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-      const iy = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+      let ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+      let iy = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+      if (!ix && !iy && stickOn() && !typing()) { ix = stick.x; iy = -stick.y; }
       if (ix || iy) {
         target = null; marker.visible = false;
         const l = Math.hypot(ix, iy), fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
@@ -1063,6 +1146,8 @@ async function main() {
     } else {                                                  // 땅 위: 하루의 때를 따름
       hemi.color.copy(todNow.sky); hemi.groundColor.copy(todNow.ground); sun.color.copy(todNow.sun);
       hemi.intensity = todNow.hemi; sun.intensity = todNow.sunI; scene.background.copy(todNow.bg); sea.material.color.copy(todNow.sea); seabed.material.color.copy(todNow.bed);
+      const gl = mapOn ? 0 : Math.min(1, wxNow.rain + wxNow.fog * .7);      // 궂은 날: 햇빛이 약해지고 하늘과 바다가 잿빛으로
+      if (gl > .01) { hemi.intensity *= 1 - .14 * gl; sun.intensity *= 1 - .5 * gl; scene.background.lerp(todNow.fogc, .4 * gl); sea.material.color.lerp(todNow.fogc, .22 * gl); }
     }
     sea.visible = !mood;
     if (flies) flies(time, pl.x, pl.z, mood || inside || LIGHT.lite ? 0 : todNow.fly);
@@ -1094,7 +1179,12 @@ async function main() {
     post.uniforms.off.value.set(((Math.round(a / texel) % 4) + 4) % 4, ((Math.round(b / texel) % 4) + 4) % 4);      // 점묘 무늬도 땅에 붙어서 같이 움직이게
     canvas.style.transform = `translate(${tx.toFixed(2)}px,${ty.toFixed(2)}px)`;
     arcs.visible = e > .5 && linksOn;
-    if (falling) falling(dt, e < .5 && !inside && !moodNow);
+    const out = e < .5 && !inside && !moodNow;
+    if (falling) falling(dt, out);
+    if (wet) wet(dt, out ? wxNow.rain : 0);
+    post.uniforms.fog.value = inside || moodNow ? 0 : wxNow.fog * (1 - e); post.uniforms.ft.value = time; post.uniforms.fogC.value.copy(todNow.fogc).convertLinearToSRGB();
+    umb.visible = out && wxNow.rain > .35 && !riding; if (umb.visible) { umb.position.copy(C.kid.position); umb.rotation.y = cam.yaw; }
+    if (snapT > 0 && (snapT -= dt) <= 0) { snapT = 0; snapNow = true; }
     me.position.set(pl.x, 4.4, pl.z);
     drawTags(e);
 
@@ -1102,6 +1192,16 @@ async function main() {
     aimSun(sx, sz);
   }
 
+  /* ── 기념사진: 손을 흔들고 잠깐 뒤에 찰칵. 그 순간의 화면을 액자에 담아 보여 줌 (ui.js 의 UI.photo) ── */
+  let snapT = 0, snapNow = false;
+  function snap() { if (typing() || mapOn || riding || snapT > 0) return; snapT = .5; if (!seat) wave = 1.3; emote(null, 'smile', 1.4); }
+  function shoot() {
+    const sw = Math.min(RW - 2, Math.floor((RH - 2) * 1.5)), sh = Math.round(sw / 1.5), sx = Math.round((RW - sw) / 2), sy = Math.round((RH - sh) / 2);
+    const isl = islandAt(pl.x, pl.z), near = nearPlace(pl.x, pl.z, 13), atMark = !moodNow && !insideNow && marks.some(m => Math.hypot(m.x - pl.x, m.z - pl.z) < 14);
+    SFX.play('snap'); const f = $('flash'); if (f) { f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+    if (atMark) UI.did('photo');
+    UI.photo(canvas, sx, sy, sw, sh, { where: moodNow ? moodNow.name : (isl ? isl.name : '다리 위') + (near ? ' · ' + near.p.name : atMark ? ' · 상징물 앞에서' : ''), when: SE.name + ' · ' + TOD[todName].name + (wxName !== 'clear' ? ' · ' + WX[wxName].name : ''), mark: atMark });
+  }
   let last = performance.now();
   UI.onPause = p => {
     keys.clear();
@@ -1118,7 +1218,7 @@ async function main() {
   function setLite(on, keep) {
     LIGHT.lite = !!on; for (const m of LIGHT.list) m.visible = !on; sun.castShadow = !on;
     if (keep) try { localStorage.setItem(LKEY, on ? '1' : '0'); } catch (e) {}
-    const b = $('liteBtn'); if (b) { b.setAttribute('aria-pressed', String(!!on)); b.textContent = on ? '가볍게 보기: 켬' : '가볍게 보기: 끔'; }
+    const b = $('liteBtn'); if (b) { b.setAttribute('aria-pressed', String(!!on)); UI.setIc(b, 'feather', on ? '가볍게 보기: 켬' : '가볍게 보기: 끔'); }
   }
   { let on = false; try { on = localStorage.getItem(LKEY) === '1'; } catch (e) {} setLite(on); }
   if ($('liteBtn')) $('liteBtn').addEventListener('click', () => { setLite(!LIGHT.lite, true); UI.toast(LIGHT.lite ? '가볍게 보기를 켰어요. 번지는 불빛과 그림자를 쉬어요' : '가볍게 보기를 껐어요'); });
@@ -1136,7 +1236,7 @@ async function main() {
   update(0); draw();
   requestAnimationFrame(frame);
   /* 점검용: 콘솔에서 __world.travel('library'), __world.tick(60) 처럼 씁니다 */
-  window.__world = { setLite, setTod, tod: () => todName, seat: () => seat, sitHere, doWave, pl, cam, built, items, acorns, marks, travel, setMap, click, setChar, tick(n = 30) { for (let i = 0; i < n; i++) update(1 / 30); draw(); } };
+  window.__world = { setLite, setTod, setWx, stick, wx: () => wxName, snap, tod: () => todName, seat: () => seat, sitHere, doWave, pl, cam, built, items, acorns, marks, travel, setMap, click, setChar, tick(n = 30) { for (let i = 0; i < n; i++) update(1 / 30); draw(); } };
 
   UI.ready();
   /* 바로가기: #/place/장소id · #/book/책id */
