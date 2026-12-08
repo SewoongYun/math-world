@@ -117,7 +117,7 @@
 
   /* ── 알림 ── */
   let toastT;
-  UI.toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); };
+  UI.toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.toggle('up', !!(UI.quizOpen && UI.quizOpen())); t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); };
   /* 섬에 들어설 때 크게 뜨는 이름 */
   let bannerT;
   UI.banner = (title, sub) => { const b = $('banner'); $('bTitle').textContent = title; $('bSub').textContent = sub || ''; b.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), 2600); };

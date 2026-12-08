@@ -175,6 +175,7 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
 
 .toast { position: fixed; left: 50%; top: 128px; transform: translate(-50%, -8px); z-index: 30; padding: 7px 16px 8px; font: 12px/1.5 var(--px); opacity: 0; pointer-events: none; transition: opacity .15s steps(2), transform .15s steps(2); max-width: calc(100vw - 24px); text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+.toast.up { top: 8px; }   /* 문제 창이 떠 있을 때는 문제 글을 가리지 않게 맨 위로 */
 
 /* 섬에 들어설 때 뜨는 이름 */
 .banner { position: fixed; left: 0; right: 0; top: 24%; z-index: 4; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s steps(3); color: #fff; }

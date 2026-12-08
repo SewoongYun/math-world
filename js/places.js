@@ -4,28 +4,12 @@
                · actions(카드 단추) · update(매 순간) */
 import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat, baked, bake, G, glow } from './kit.js';
 import { TEX } from './tex.js';
+import { WINTER, lit, rod, face, litWin, doorway, awning, sign, lantern, bulbs, chimney, smoker, tiles, roofParts, roof, dormer, skylight, wallBox, logTex, panelTex, roundTex, labRoofTex, woodpile, planter, acUnit, tank } from './build.js';
 import { makeCritter } from './critter.js';
 
 const UI = window.UI, W = window.WORLD;
 const WOOD = '#9a6238', CREAM = '#fff1d6', PAPER = '#fffaf0', LIME = '#c8f54a';
 
-function door(g, x, z, w = 1.7, h = 2.7, color = '#5b4636') {
-  g.add(B(w, h, .2, color, x, 0, z));
-  g.add(mesh(new THREE.SphereGeometry(.09, 8, 6), '#d39a1a', x + w * .3, 1.25, z + .14));
-}
-function win(g, x, y, z, w = 1.4, h = 1.3) {
-  g.add(B(w + .24, h + .24, .12, PAPER, x, y - .12, z));
-  g.add(B(w, h, .16, '#a9d3e6', x, y, z));
-}
-/* 창 아래 꽃 상자 */
-function flowers(g, x, y, z, w = 1.6) {
-  g.add(B(w, .26, .34, '#8a5a34', x, y, z + .12));
-  ['#ff7a9c', '#ffd84a', '#ffffff', '#ff7a9c'].forEach((c, i) => g.add(mesh(new THREE.IcosahedronGeometry(.15, 0), c, x - w / 2 + .22 + i * (w - .44) / 3, y + .36, z + .14)));
-  g.add(B(w - .1, .12, .3, '#4f9a45', x, y + .2, z + .12));
-}
-/* 기와지붕: 박공(앞뒤 세모)은 민무늬, 비탈은 기와 */
-const roofR = TEX.roof.clone(); roofR.rotation = Math.PI / 2; roofR.needsUpdate = true;
-const tiles = (color, mk = Mat) => [mk({ color: shade(color, -.12) }), mk({ color, map: roofR })];
 /* 나무 뼈대가 보이는 회벽 (1칸 8px). 벽 크기에 맞춰 그림 */
 function timberTex(w, h, wall) {
   const W8 = Math.round(w * 8), H8 = Math.round(h * 8);
@@ -92,15 +76,20 @@ function rust(g, a, b, top, len, at, skip) {                          // 위에�
   g.add(baked(parts));
 }
 
+/* 건물은 위에서 내려다보이므로 지붕·옥상·앞마당에 볼거리를 두고, 벽에는 불 켜진 창과 등불을 답니다 (도구는 build.js) */
 function house(p) {
-  const g = new THREE.Group(), w = 8, d = 7, h = 4;
+  const g = new THREE.Group(), w = 8, d = 7, h = 4.2, f = face(g, 0, d / 2 + .02);
   g.add(timberBox(w, h, d));
-  const r = gable(w + 1, 2.8, d + 1, tiles(p.color)); r.position.y = h; g.add(r);
-  g.add(B(.9, 2.6, .9, '#a39d90', -2.2, h + .5, -1.2), B(1.1, .25, 1.1, '#6e695f', -2.2, h + 3.1, -1.2));       // 굴뚝
-  door(g, 0, d / 2 + .02); win(g, -2.6, 1.5, d / 2 + .02); win(g, 2.6, 1.5, d / 2 + .02);
-  flowers(g, -2.6, 1.05, d / 2 + .02); flowers(g, 2.6, 1.05, d / 2 + .02);
-  ivy(g, w / 2, w / 2 - 1, 0, 3.4, d / 2 + .04); ivy(g, d / 2, 0, 0, 3, w / 2 + .04, 'x', 1, .8);
-  return { group: g, size: [w, d], labelY: 8.2 };
+  const r = roof(w + 1.2, 3, d + 1, p.color); r.position.y = h; g.add(r);
+  const smoke = chimney(g, -2.4, h + .4, -1.2, 2.9);
+  doorway(f, 0, 1.7, 2.7, '#7a4a35', { mat: p.color });
+  for (const s of [-1, 1]) { litWin(f, s * 2.7, 1.65, 1.2, 1.3, { shut: p.color, box: true, style: 'curtain' }); lantern(f, s * 1.25, 2.25, .32, '#ffd27a', .8); }
+  sign(f, 0, h + 1.05, .57, 'home', { w: 1.5, tilt: 0 });
+  litWin(face(g, w / 2 + .02, 0, Math.PI / 2), 1.2, 1.65, 1.3, 1.2, { shut: p.color });
+  litWin(face(g, -w / 2 - .02, 0, -Math.PI / 2), -1.2, 1.65, 1.3, 1.2, { shut: p.color });
+  ivy(g, w / 2, w / 2 - 1, 0, 3.4, d / 2 + .04); ivy(g, d / 2, 1.2, 0, 3, w / 2 + .04, 'x', 1, .8);
+  let t = 0;
+  return { group: g, size: [w, d], labelY: 8.8, update(dt) { t += dt; smoke(t); } };
 }
 
 /* 잎이 무성한 나무 (섬의 나무와 같은 모양) */
@@ -118,80 +107,175 @@ function acorn(g, x, y, z, s) {
   g.add(mesh(new THREE.SphereGeometry(s * .54, 10, 6, 0, TAU, 0, Math.PI * .45), '#6b4423', x, y + s * .08, z));
   g.add(Cyl(s * .06, s * .06, s * .3, '#6b4423', x, y + s * .5, z, 5));
 }
+/* 숲속 통나무 오두막: 돌 굴뚝, 장작더미, 박공의 도토리 간판, 마당을 가로지르는 줄 전구 */
 function cabin(p, c) {
-  const g = new THREE.Group(), w = 8.5, d = 6.5, h = 3.5;
-  g.add(RB(w, h, d, '#c98a52'));
-  for (let i = 0; i < 4; i++) g.add(B(w + .25, .14, d + .25, WOOD, 0, .75 + i * .8, 0));
-  const r = gable(w + 1.4, 3, d + 1.4, tiles('#3f9d57')); r.position.y = h; g.add(r);
-  g.add(B(.9, 2.4, .9, '#8d8478', 2.6, h + .4, -1));
-  door(g, 0, d / 2 + .03); win(g, -2.7, 1.5, d / 2 + .03); win(g, 2.7, 1.5, d / 2 + .03);
-  g.add(Cyl(.12, .12, 2.2, '#7a5a3c', -5.6, 0, 4.2, 6)); acorn(g, -5.6, 2.9, 4.2, .8);
-  ivy(g, -w / 2, -w / 2 + 1, 0, 3.3, d / 2 + .16); ivy(g, d / 2, -.8, 0, 3.1, -w / 2 - .16, 'x', -1);       // 숲속 오두막: 왼쪽 모서리를 타고 오른 담쟁이
-  ivy(g, w / 2, w / 2 - .7, 0, 1.6, d / 2 + .16, 'z', 1, .7);
-  const circles = [[-5.6, 4.2, .4]];
+  const g = new THREE.Group(), w = 8.5, d = 6.5, h = 3.8, f = face(g, 0, d / 2 + .02), parts = [], GR = '#3f9d57', GD = '#2f7a45';
+  g.add(wallBox(w, h, d, logTex, '#c98a52'));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 6; i++) {        // 모서리에서 엇갈려 튀어나온 통나무 끝
+    const y = .75 + i * .5;
+    parts.push(i % 2 ? [G.box(.56, .38, .38), '#b87a45', [sx * (w / 2 + .1), y, sz * (d / 2 - .2)]] : [G.box(.38, .38, .56), '#d9a468', [sx * (w / 2 - .2), y, sz * (d / 2 + .1)]]);
+  }
+  const r = roof(w + 1.6, 3.1, d + 1, GR, { trim: '#f0d6a4' }); r.position.y = h; g.add(r);
+  const smoke = chimney(g, w / 2 + .52, 0, -.9, h + 2.3, { stone: true, w: 1.05, d: 1.2 });
+  doorway(f, 0, 1.7, 2.7, '#6b4423', { mat: '#a8402f', step: '#b58449' });
+  for (const s of [-1, 1]) { litWin(f, s * 2.75, 1.6, 1.3, 1.25, { shut: GD, box: true, style: 'curtain' }); lantern(f, s * 1.25, 2.2, .32, '#ffd27a', .8); }
+  sign(f, 0, h + 1.05, .57, 'acorn', { w: 1.5, tilt: 0 });
+  parts.push([G.box(4.6, .1, 1.6), '#b58449', [0, .05, d / 2 + .8]], [G.box(4.6, .08, .12), '#8a6238', [0, .05, d / 2 + 1.6]]);      // 문 앞 마루
+  for (let i = 1; i < 6; i++) parts.push([G.box(.05, .11, 1.6), '#8a6238', [-2.3 + i * .767, .05, d / 2 + .8]]);
+  woodpile(parts, w / 2 + .5, 0, 1, 4, 3, 'x');
+  parts.push([G.box(1.25, .1, 1.9), GD, [w / 2 + .55, 1.5, 1], [0, 0, -.32]]);                                                      // 장작 지붕
+  g.add(Cyl(.12, .12, 2.6, '#7a5a3c', -5.6, 0, 4.2, 6)); acorn(g, -5.6, 3.3, 4.2, .8);
+  g.add(Cyl(.1, .1, 2.6, '#7a5a3c', 5.3, 0, 4.5, 6)); lantern(g, 5.3, 2.85, 4.5);
+  bulbs(g, [-.3, h + 2.6, d / 2 + .55], [-5.6, 2.55, 4.2], 8, .7); bulbs(g, [.3, h + 2.6, d / 2 + .55], [5.3, 2.6, 4.5], 8, .7);
+  g.add(baked(parts));
+  ivy(g, -w / 2, -w / 2 + 1, 0, 3.3, d / 2 + .04); ivy(g, d / 2, -.8, 0, 3.1, -w / 2 - .04, 'x', -1);       // 왼쪽 모서리를 타고 오른 담쟁이
+  ivy(g, w / 2, w / 2 - .7, 0, 1.6, d / 2 + .04, 'z', 1, .7);
+  const circles = [[-5.6, 4.2, .4], [5.3, 4.5, .35]];
   for (let i = 0; i < 16; i++) {                       // 둘레의 참나무와 떨어진 도토리
     const a = (i / 16) * TAU + c.rnd() * .25, rad = 8.5 + c.rnd() * 7, x = Math.sin(a) * rad, z = Math.cos(a) * rad;
     const [wx, wz] = c.world(x, z);
     if ((Math.abs(x) < 3.6 && z > 0) || !c.free(wx, wz)) continue;
     const s = .95 + c.rnd() * .55, t = tree(s, i % 3 ? '#4f8a3a' : '#6f9a3c');
+    if (Math.abs(x) < 8 && z > 1 && z < 10.5) continue;                 // 앞마당(등불 기둥과 창 앞)은 비워 둠
     t.position.set(x, 0, z); g.add(t); circles.push([x, z, .5]);
     if (i % 2 === 0) acorn(g, x + 1.2 * s, .16, z + 1.3 * s, .3);
   }
-  return { group: g, size: [w, d], circles, labelY: 8.6 };
+  let t = 0;
+  return { group: g, size: [w, d], circles, boxes: [[w / 2, -1.6, w / 2 + 1.15, 2]], labelY: 9, update(dt) { t += dt; smoke(t); } };
 }
 
+/* 투자 교실: 줄무늬 차양을 두른 가게, 옥상 마당에는 오르는 막대그래프와 파라솔, 다락채 */
 function school(p) {
-  const g = new THREE.Group(), w = 10, d = 8, h = 4.6;
-  g.add(timberBox(w, h, d)); g.add(RB(w + .8, .6, d + .8, p.color, 0, h - .05, 0, .25));
-  door(g, 0, d / 2 + .03, 2, 2.8, '#34406b');
-  win(g, -3.3, 1.6, d / 2 + .03, 1.8, 1.5); win(g, 3.3, 1.6, d / 2 + .03, 1.8, 1.5);
-  flowers(g, -3.3, 1.15, d / 2 + .03, 2); flowers(g, 3.3, 1.15, d / 2 + .03, 2);
-  [1, 1.5, 2.2, 3.3, 4.8].forEach((v, i) => g.add(RB(.9, v, .9, '#f2b632', -3 + i * 1.5, h + .5, 0, .15)));   // 지붕 위 막대그래프
-  ivy(g, -w / 2, -w / 2 + .9, 0, 3.8, d / 2 + .05, 'z', 1, .8); ivy(g, d / 2, 1, 0, 3.2, -w / 2 - .05, 'x', -1, .7);
+  const g = new THREE.Group(), w = 10, d = 8, h = 4.6, y0 = h + .55, col = p.color, rim = shade(col, -.06), parts = [];
+  const f = face(g, 0, d / 2 + .02), L = face(g, -w / 2 - .02, 0, -Math.PI / 2), R = face(g, w / 2 + .02, 0, Math.PI / 2);
+  g.add(timberBox(w, h, d)); g.add(RB(w + .8, .6, d + .8, col, 0, h - .1, 0, .25));
+  { const t = TEX.plank.clone(); t.repeat.set(w / 4, d / 4); t.needsUpdate = true; g.add(B(w - .2, .08, d - .2, Mat({ map: t, color: '#f4e6cf' }), 0, y0 - .08, 0)); }     // 옥상 마루
+  for (const s of [-1, 1]) parts.push([G.box(w + .8, .42, .24), rim, [0, y0 + .16, s * (d / 2 + .28)]], [G.box(.24, .42, d + .34), rim, [s * (w / 2 + .28), y0 + .16, 0]],
+    [G.box(w + .9, .08, .32), CREAM, [0, y0 + .4, s * (d / 2 + .28)]], [G.box(.32, .08, d + .9), CREAM, [s * (w / 2 + .28), y0 + .4, 0]]);
+  // 가게 앞
+  doorway(f, 0, 2, 2.8, '#34406b', { mat: '#f2b632' });
+  for (const s of [-1, 1]) { litWin(f, s * 3.2, 1.55, 2.3, 1.5, { style: 'shop', frame: '#34406b', sill: CREAM, box: true, glow: 1.5 }); lantern(f, s * 1.55, 2.3, .32, '#ffd27a', .8); }
+  awning(f, 0, 3.95, w - .6, 1.05, col);
+  for (const x of [-2.4, .7]) litWin(L, x, 1.6, 1.7, 1.4, { shut: col, box: true, style: 'curtain' });
+  awning(L, -.85, 3.95, 5.6, 1, col);
+  sign(g, -w / 2 - .3, y0 + 1.75, -.6, 'coin', { w: 2, ry: -Math.PI / 2, legs: .4 });
+  litWin(R, 0, 1.6, 1.6, 1.3, { shut: col });
+  // 다락채
+  const ux = 2.4, uz = -1.4, uw = 4.4, ud = 4.2, uh = 2.5;
+  const ub = timberBox(uw, uh, ud); ub.position.set(ux, y0 + uh / 2, uz); g.add(ub);
+  const ur = roof(uw + 1, 1.9, ud + .9, col); ur.position.set(ux, y0 + uh, uz); g.add(ur);
+  litWin(face(g, ux, uz + ud / 2 + .02, 0, y0), 0, 1.3, 1.7, 1.2, { style: 'curtain', shut: col });
+  { const ul = face(g, ux - uw / 2 - .02, uz, -Math.PI / 2, y0); doorway(ul, .95, 1.2, 2.05, '#34406b', { step: CREAM }); litWin(ul, -.95, 1.3, 1.1, 1); }
+  dormer(g, ux - 1.9, y0 + uh + .2, uz, -Math.PI / 2, col, { w: 1.4 });
+  const smoke = chimney(g, ux + 1.4, y0 + uh + .5, uz - 1, 1.9, { w: .7 });
+  // 옥상 마당: 오르는 막대그래프와 화살표
+  const bars = [.8, 1.3, 1.9, 2.7, 3.6], bx = i => -3.8 + i, bz = i => -3.1 + i * 1.55, top = bars.map((v, i) => [bx(i), y0 + v + .55, bz(i)]), lime = [];      // 비스듬히 세워 옆에서도 앞에서도 오르는 모양
+  bars.forEach((v, i) => g.add(RB(.95, v, .95, '#f2b632', bx(i), y0, bz(i), .15)));
+  top.push([.75, y0 + 4.85, 3.95]);
+  for (let i = 0; i < 5; i++) lime.push(rod(top[i], top[i + 1], .08, LIME));
+  lime.push([G.cone(.3, .6, 6), LIME, top[5], rod(top[4], top[5], .08, LIME)[3]]);
+  g.add(lit(lime)); { const gl = glow(LIME, 2.4, .35); gl.position.set(top[5][0], top[5][1], top[5][2]); g.add(gl); }
+  const px = -3.3, pz = 2.5;                                                    // 파라솔과 탁자
+  parts.push([G.cyl(.06, .06, 2.3, 5), '#5e4230', [px, y0 + 1.15, pz]], [G.cone(1.45, .55, 8), '#e8593c', [px, y0 + 2.5, pz]], [G.cyl(1.47, 1.47, .08, 8), CREAM, [px, y0 + 2.22, pz]], [G.ball(.12, 6, 5), CREAM, [px, y0 + 2.82, pz]],
+    [G.cyl(.62, .62, .08, 10), CREAM, [px, y0 + .8, pz]], [G.cyl(.2, .2, .45, 8), col, [px - .9, y0 + .22, pz - .2]], [G.cyl(.2, .2, .45, 8), col, [px + .3, y0 + .22, pz + .95]]);
+  if (WINTER) parts.push([G.cone(.95, .3, 8), '#ffffff', [px, y0 + 2.7, pz]]);
+  planter(parts, -4.35, y0, -.4); planter(parts, 4.3, y0, 3.2); planter(parts, -1.2, y0, -3.45, .9);
+  for (const z of [3.75, -3.75]) parts.push([G.box(.1, 2.3, .1), '#5e4230', [-4.65, y0 + 1.15, z]]);
+  bulbs(g, [ux, y0 + uh + 1.9, uz + ud / 2 + .5], [-4.65, y0 + 2.3, 3.75], 8, .6); bulbs(g, [ux, y0 + uh + 1.9, uz - ud / 2 - .5], [-4.65, y0 + 2.3, -3.75], 8, .6);
+  g.add(baked(parts));
+  ivy(g, -w / 2, -w / 2 + .9, 0, 3.6, d / 2 + .05, 'z', 1, .8); ivy(g, d / 2, 2.5, 0, 3.2, -w / 2 - .05, 'x', -1, .7);
   for (let i = 0; i < 5; i++) g.add(Cyl(.55, .55, .2, '#e2b23a', 3.9, i * .22, d / 2 + 1.3, 14));       // 동전 탑
   for (let i = 0; i < 3; i++) g.add(Cyl(.55, .55, .2, '#e2b23a', 2.7, i * .22, d / 2 + 1.8, 14));
-  return { group: g, size: [w, d], circles: [[3.9, d / 2 + 1.3, .6], [2.7, d / 2 + 1.8, .6]], labelY: 11.2 };
-}
-
-function lab(p) {
-  const g = new THREE.Group(), w = 11, d = 8, h = 5, locked = !p.url;
-  g.add(RB(w, h, d, '#d5d9e0')); g.add(B(w + .15, .55, d + .15, p.color, 0, 3.7, 0)); g.add(B(w + .5, .35, d + .5, '#8b9097', 0, h, 0));
-  g.add(B(2.4, 1, 2, '#8b9097', -3, h + .35, -1)); g.add(Cyl(.08, .08, 3.2, '#5a5f66', 3.6, h + .35, -2, 6));
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(.24, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff3b30' }));
-  lamp.position.set(3.6, h + 3.7, -2); g.add(lamp);
-  g.add(B(2.6, 3, .25, '#3a3d42', 0, 0, d / 2 + .03));
-  for (let i = 0; i < 4; i++) g.add(B(.35, .28, .3, '#f2c21a', -1.05 + i * .7, 3.1, d / 2 + .05));
-  rust(g, -w / 2 + .2, w / 2 - .2, 3.7, 1.5, d / 2 + .03, [-1.5, 1.5]); rust(g, -w / 2 + .2, w / 2 - .2, h, .65, d / 2 + .11);      // 오래된 연구실: 띠와 처마 밑으로 흘러내린 녹물
-  ivy(g, -w / 2, -w / 2 + 1.5, 0, 3.4, d / 2 + .04); ivy(g, d / 2, .5, 0, 2.8, -w / 2 - .04, 'x', -1, .8);
-  if (locked) { const z = d / 2 + .25; g.add(beam(V(-1.5, .3, z), V(1.5, 2.8, z), .09, '#f2c21a'), beam(V(1.5, .3, z), V(-1.5, 2.8, z), .09, '#f2c21a')); }
-  const cans = [[-4.2, d / 2 + 1.2], [-3.1, d / 2 + 1.7]];
-  for (const [x, z] of cans) { g.add(Cyl(.5, .5, 1.3, p.color, x, 0, z, 12)); g.add(Cyl(.52, .52, .12, '#f2c21a', x, .85, z, 12)); }
   let t = 0;
-  return { group: g, size: [w, d], circles: cans.map(([x, z]) => [x, z, .6]), labelY: 10, update(dt) { t += dt; lamp.visible = (t % 1.4) < .7; } };
+  return { group: g, size: [w, d], circles: [[3.9, d / 2 + 1.3, .6], [2.7, d / 2 + 1.8, .6]], labelY: 12.6, update(dt) { t += dt; smoke(t); } };
 }
 
+/* 오래된 연구실: 철판 벽에 초록빛 둥근 창, 옥상에는 물탱크·녹슨 실외기·빛나는 천창·김 나는 배기통 */
+function lab(p) {
+  const g = new THREE.Group(), w = 11, d = 8, h = 5, ry = h + .35, locked = !p.url, col = p.color, f = face(g, 0, d / 2 + .02), parts = [], ST = '#7d8690';
+  g.add(wallBox(w, h, d, panelTex(col), '#8b9097')); g.add(B(w + .5, .35, d + .5, '#8b9097', 0, h, 0));
+  { const sd = M('#70767e'), top = Mat({ map: labRoofTex(w - .3, d - .3, [.6, -.2, 4, 2.2], [-2.3, 2.3]) }); g.add(mesh(new THREE.BoxGeometry(w - .3, .06, d - .3), [sd, sd, top, sd, sd, sd], 0, ry + .01, 0)); }
+  tank(g, -3.5, ry, -1.7, { color: '#b4bcc5', band: col, lid: '#70767e', r: 1.05, h: 1.6, legs: .9, rust: true });
+  acUnit(g, .7, ry, -2.7, 0, .85); acUnit(g, 2.3, ry, -2.7, 0, .3);
+  skylight(g, 2.3, ry, 1, 3, 2, 'toxic');
+  g.add(Cyl(.34, .34, 1.5, ST, -1.1, ry, -2.6, 8), Cyl(.44, .44, .16, '#5a5f66', -1.1, ry + 1.4, -2.6, 8));       // 배기통
+  const fume = smoker(g, -1.1, ry + 1.9, -2.6, '#b6f07a');
+  g.add(Cyl(.08, .08, 3.2, '#5a5f66', 4.4, ry, -3, 6));
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(.24, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff3b30' })), lampG = glow('#ff5a4a', 2.4, .5);
+  lamp.position.set(4.4, ry + 3.35, -3); lampG.position.copy(lamp.position); g.add(lamp, lampG);
+  { const x = -3.35, z0 = d / 2 + .42, z1 = d / 2 + .14;                         // 옥상에서 벽을 타고 내려오는 배관
+    parts.push(rod([x, ry + .14, -.7], [x, ry + .14, z0], .1, ST), rod([x, ry + .14, z0], [x, h - .12, z0], .1, ST), rod([x, h - .12, z0], [x, h - .3, z1], .1, ST), rod([x, h - .3, z1], [x, .15, z1], .1, ST),
+      [G.box(.3, .12, .3), '#5a5f66', [x, 2.6, z1]], [G.cyl(.22, .22, .07, 8), '#d8372f', [x, 1.3, z1 + .16], [Math.PI / 2, 0, 0]]); }
+  doorway(f, 0, 2.6, 3, '#3a3d42', { style: 'steel', frame: '#f2c21a', step: '#8b9097' });
+  sign(f, 0, 4, .12, 'flask', { w: 1.5, tilt: 0, bg: '#1d2a22', color: '#a6f06a', rim: '#3a3d42' });
+  for (const x of [-4.1, -2.6, 2.6, 4.1]) litWin(f, x, 1.9, 1, 1, { kind: 'toxic', style: 'round', frame: '#5a5f66', sill: '#8b9097', glow: 2.3 });
+  for (const s of [-1, 1]) lantern(f, s * 1.8, 3.3, .32, '#d6ffb0', .8);
+  rust(g, -w / 2 + .2, w / 2 - .2, 3.7, 1.3, d / 2 + .03, [-1.9, 1.9]); rust(g, -w / 2 + .2, w / 2 - .2, h, .65, d / 2 + .11);      // 띠와 처마 밑으로 흘러내린 녹물
+  ivy(g, -w / 2, -w / 2 + 1.2, 0, 3.4, d / 2 + .04); ivy(g, d / 2, .5, 0, 2.8, -w / 2 - .04, 'x', -1, .8);
+  if (locked) { const z = d / 2 + .3; g.add(beam(V(-1.5, .3, z), V(1.5, 2.8, z), .09, '#f2c21a'), beam(V(1.5, .3, z), V(-1.5, 2.8, z), .09, '#f2c21a')); }
+  const cans = [[-4.2, d / 2 + 1.2], [-3.1, d / 2 + 1.7]];
+  for (const [x, z] of cans) { g.add(Cyl(.5, .5, 1.3, col, x, 0, z, 12)); g.add(Cyl(.52, .52, .12, '#f2c21a', x, .85, z, 12)); }
+  g.add(lit([[G.cyl(.62, .62, .03, 10), '#7be06a', [-4.7, .03, d / 2 + 2.4]], [G.cyl(.3, .3, .04, 8), '#c8ffa0', [-4.6, .03, d / 2 + 2.3]]]));      // 통에서 샌 초록 웅덩이
+  { const gl = glow('#a6f06a', 2.6, .26); gl.position.set(-4.7, .4, d / 2 + 2.4); g.add(gl); }
+  g.add(baked(parts));
+  let t = 0;
+  return { group: g, size: [w, d], circles: cans.map(([x, z]) => [x, z, .6]), labelY: 10.4, update(dt) { t += dt; lamp.visible = lampG.visible = (t % 1.4) < .7; fume(t); } };
+}
+
+/* 관측소: 갈빗대 두른 둥근 지붕이 열려 망원경이 나오고, 난간 두른 전망대와 곁탑, 둥근 창이 빙 둘러 있음 */
 function observatory(p) {
-  const g = new THREE.Group();
-  g.add(Cyl(4.2, 4.5, 4.2, '#f1ece0', 0, 0, 0, 20));
-  g.add(mesh(new THREE.SphereGeometry(4.3, 20, 10, 0, TAU, 0, Math.PI / 2), p.color, 0, 4.2, 0));
-  g.add(beam(V(0, 6.4, 1.6), V(0, 9.6, 4.6), .34, '#e6dcc6'));                     // 망원경
-  door(g, 0, 4.42, 1.7, 2.7, '#12313a');
+  const g = new THREE.Group(), col = p.color, H = 4.2, R = 4.05, D0 = H + .2, rib = shade(col, .16), ST = '#d8cfbc', RAIL = '#5e4230', parts = [], on = [];
+  const arch = { style: 'arch', frame: '#8a7f6c', sill: '#a39d90', glow: 1.7 };
+  g.add(Cyl(4.62, 4.72, .35, '#a39d90', 0, 0, 0, 24));
+  g.add(mesh(new THREE.CylinderGeometry(4.2, 4.5, H, 24), [Mat({ map: roundTex(col) }), M(ST), M(ST)], 0, H / 2, 0));
+  g.add(Cyl(4.8, 4.5, .3, ST, 0, H - .05, 0, 24));                                    // 전망대 바닥과 난간
+  parts.push([G.torus(4.68, .06, 32), RAIL, [0, H + 1.05, 0], [Math.PI / 2, 0, 0]], [G.torus(4.68, .045, 32), RAIL, [0, H + .65, 0], [Math.PI / 2, 0, 0]]);
+  for (let k = 0; k < 20; k++) { const a = k * TAU / 20; parts.push([G.box(.1, .85, .1), RAIL, [Math.sin(a) * 4.68, H + .65, Math.cos(a) * 4.68]]); }
+  g.add(mesh(G.dome(R, 20), col, 0, D0, 0));
+  for (let k = 0; k < 8; k++) {                                                      // 둥근 지붕의 갈빗대
+    const a = (k + .5) * TAU / 8, q = j => { const ph = j * Math.PI / 12; return [Math.sin(ph) * Math.sin(a) * (R + .03), D0 + Math.cos(ph) * (R + .03), Math.sin(ph) * Math.cos(a) * (R + .03)]; };
+    for (let j = 0; j < 6; j++) parts.push(rod(q(j), q(j + 1), .07, rib));
+  }
+  parts.push([G.torus(R + .02, .1, 32), rib, [0, D0 + .1, 0], [Math.PI / 2, 0, 0]]);
+  for (let ph = .2; ph < 1.35; ph += .22) parts.push([G.box(1.25, .95, .1), '#12313a', [0, D0 + Math.cos(ph) * (R + .02), Math.sin(ph) * (R + .02)], [ph - Math.PI / 2, 0, 0]]);      // 열린 틈
+  const A = [0, D0 + 1.4, 1.3], E = [0, D0 + 5, 4.4], mid = k => [0, lerp(A[1], E[1], k), lerp(A[2], E[2], k)], side = k => [.5, lerp(A[1], E[1], k) + .1, lerp(A[2], E[2], k)];
+  parts.push(rod(A, E, .34, '#e6dcc6', 8), rod(mid(.9), mid(1.01), .42, '#d39a1a', 8), rod(mid(.42), mid(.5), .4, '#d39a1a', 8), rod(side(.35), side(.72), .11, '#d39a1a', 6));      // 망원경
+  on.push(rod(mid(1.01), mid(1.03), .3, '#bfe9ff', 8), [new THREE.OctahedronGeometry(.38), '#ffe07a', [0, D0 + R + .8, 0]]);
+  parts.push([G.box(.08, .6, .08), RAIL, [0, D0 + R + .2, 0]]);
+  for (const [c, s, o, x, y, z] of [['#bfe9ff', 1.6, .4, E[0], E[1], E[2]], ['#ffd27a', 3.2, .3, 0, D0 + 1.6, 1.9], ['#ffe07a', 2, .4, 0, D0 + R + .8, 0]]) { const gl = glow(c, s, o); gl.position.set(x, y, z); g.add(gl); }
+  // 현관채
+  g.add(B(2.7, 3.2, 1, '#f1ece0', 0, 0, 4.4));
+  { const r = roof(3.3, 1.1, 1.5, col); r.position.set(0, 3.2, 4.45); g.add(r); }
+  const f = face(g, 0, 4.92);
+  doorway(f, 0, 1.7, 2.7, '#12313a', { mat: col });
+  for (const s of [-1, 1]) lantern(f, s * 1.2, 2.2, .28, '#ffd27a', .75);
+  for (const a of [.95, 1.9, 2.52, Math.PI, 3.76, 4.38]) litWin(face(g, Math.sin(a) * 4.37, Math.cos(a) * 4.37, a), 0, 2.3, .9, 1.4, arch);
+  // 곁탑
+  const aT = -1.15, tx = Math.sin(aT) * 5.3, tz = Math.cos(aT) * 5.3;
+  g.add(Cyl(1.72, 1.8, .35, '#a39d90', tx, 0, tz, 14), Cyl(1.5, 1.62, 3.5, '#f1ece0', tx, 0, tz, 14), Cyl(1.7, 1.55, .22, ST, tx, 3.4, tz, 14), mesh(G.cone(1.95, 2.3, 12), col, tx, 4.75, tz));
+  for (const a of [aT, aT + 1.5]) litWin(face(g, tx + Math.sin(a) * 1.56, tz + Math.cos(a) * 1.56, a), 0, 2.1, .7, 1, { ...arch, glow: 1.9 });
+  on.push([new THREE.OctahedronGeometry(.26), '#ffe07a', [tx, 6.3, tz]]); parts.push([G.box(.07, .4, .07), RAIL, [tx, 6, tz]]);
+  if (WINTER) parts.push([G.cone(.95, 1.05, 12), '#ffffff', [tx, 5.42, tz]]);
   ivyRound(g, 4.5, 4.26, -.45, -1.9, 3.3); ivyRound(g, 4.5, 4.4, .5, 1.1, 1.4, .7);
+  for (const s of [-1, 1]) { parts.push([G.cyl(.09, .11, 2.4, 6), RAIL, [s * 2.05, 1.2, 6.4]], [G.box(.5, .08, .08), RAIL, [s * 1.85, 2.42, 6.4]]); lantern(g, s * 1.7, 2.05, 6.4, '#ffd27a', .9, .1); }      // 길가 등불
+  g.add(baked(parts), lit(on));
   // 움직이는 점이 있는 그래프 조형물
-  const f = x => 2.4 + 1.3 * Math.sin(x * 1.3) + .25 * x, pts = [];
-  for (let i = 0; i <= 24; i++) { const x = -3 + i * .25; pts.push(V(x, f(x), 0)); }
+  const fx = x => 2.4 + 1.3 * Math.sin(x * 1.3) + .25 * x, pts = [];
+  for (let i = 0; i <= 24; i++) { const x = -3 + i * .25; pts.push(V(x, fx(x), 0)); }
   const tube = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, .11, 6), '#d39a1a'); tube.position.set(8, 0, 2.5); g.add(tube);
   g.add(B(6.8, .1, .1, INK, 8, .9, 2.5), B(.1, 4.6, .1, INK, 4.9, .3, 2.5), Cyl(.08, .08, .9, INK, 5.6, 0, 2.5, 6), Cyl(.08, .08, .9, INK, 10.4, 0, 2.5, 6));
-  const dot = new THREE.Mesh(new THREE.SphereGeometry(.27, 12, 10), new THREE.MeshBasicMaterial({ color: '#e8593c' })); g.add(dot);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(.27, 12, 10), new THREE.MeshBasicMaterial({ color: '#e8593c' })); dot.add(glow('#ff8f6b', 1.7, .4)); g.add(dot);
   let t = 0;
   return {
-    group: g, circle: 4.7, boxes: [[4.6, 2.2, 11.4, 2.8]], entry: [0, 7], labelY: 10.8,
-    update(dt) { t += dt * .6; const x = 3 * Math.sin(t); dot.position.set(8 + x, f(x), 2.5); }
+    group: g, circle: 4.9, boxes: [[4.6, 2.2, 11.4, 2.8]], circles: [[tx, tz, 1.9], [-2.05, 6.4, .3], [2.05, 6.4, .3]], entry: [0, 7.2], labelY: 11.6,
+    update(dt) { t += dt * .6; const x = 3 * Math.sin(t); dot.position.set(8 + x, fx(x), 2.5); }
   };
 }
 
+/* 작업장: 삼각형으로 짠 탑, 연장을 걸어 둔 작업대, 탑에서 늘어뜨린 줄 전구 */
 function workshop(p) {
-  const g = new THREE.Group(), s = 1.6, L = 3, n = 4, col = p.color, corner = [[-s, -s], [s, -s], [s, s], [-s, s]];
+  const g = new THREE.Group(), s = 1.6, L = 3, n = 4, col = p.color, corner = [[-s, -s], [s, -s], [s, s], [-s, s]], parts = [];
+  g.add(B(4.8, .12, 4.8, '#b3ad9f', 0, 0, 0));
   for (let i = 0; i < 4; i++) {
     const [x, z] = corner[i], [x2, z2] = corner[(i + 1) % 4];
     g.add(beam(V(x, 0, z), V(x, n * L, z), .11, col));
@@ -199,14 +283,26 @@ function workshop(p) {
     for (let k = 0; k < n; k++) g.add((k + i) % 2 ? beam(V(x, k * L, z), V(x2, (k + 1) * L, z2), .07, '#e8593c') : beam(V(x2, k * L, z2), V(x, (k + 1) * L, z), .07, '#e8593c'));
   }
   g.add(beam(V(0, n * L, 0), V(0, n * L - 4.5, 0), .04, INK)); g.add(B(1.1, 1.1, 1.1, '#d39a1a', 0, n * L - 5.6, 0));   // 매단 추
-  { const parts = [];                                                           // 기둥 밑동과 이음매의 녹
-    for (const [x, z] of corner) { for (let y = .12; y < 1.5; y += .3) if (wr() < .75 - y * .3) parts.push([G.box(.27, .24, .27), RUST[Math.floor(wr() * 3)], [x, y, z]]);
-      for (let k = 1; k < n; k++) if (wr() < .6) parts.push([G.box(.3, .2, .3), RUST[k % 3], [x, k * L - .16, z]]); }
-    g.add(baked(parts)); }
-  g.add(B(3, .15, 1.6, WOOD, -4.6, 1, 1.5));
+  for (const [x, z] of corner) {                                                // 기둥 밑동과 이음매의 녹
+    for (let y = .12; y < 1.5; y += .3) if (wr() < .75 - y * .3) parts.push([G.box(.27, .24, .27), RUST[Math.floor(wr() * 3)], [x, y, z]]);
+    for (let k = 1; k < n; k++) if (wr() < .6) parts.push([G.box(.3, .2, .3), RUST[k % 3], [x, k * L - .16, z]]);
+  }
+  parts.push([G.box(.08, 1.6, .08), INK, [s, n * L + .8, -s]], [G.box(1, .6, .05), col, [s + .55, n * L + 1.25, -s]]);          // 꼭대기 깃발과 경고등
+  g.add(lit([[G.ball(.2, 8, 6), '#ff5a4a', [-s, n * L + .35, -s]]])); { const gl = glow('#ff5a4a', 2, .45); gl.position.set(-s, n * L + .35, -s); g.add(gl); }
+  g.add(B(3, .15, 1.6, WOOD, -4.6, 1, 1.5));                                    // 작업대
   for (const [x, z] of [[-5.9, .9], [-3.3, .9], [-5.9, 2.1], [-3.3, 2.1]]) g.add(B(.15, 1, .15, WOOD, x, 0, z));
   g.add(mesh(new THREE.TetrahedronGeometry(.6), col, -5.2, 1.55, 1.5), mesh(new THREE.OctahedronGeometry(.5), '#e8593c', -4, 1.65, 1.5));
-  return { group: g, circle: 2.6, boxes: [[-6.1, .7, -3.1, 2.3]], entry: [2.6, -4], labelY: 13.6 };
+  parts.push([G.box(3.3, 1.7, .12), '#8a5a34', [-4.6, 2.05, .52]], [G.box(.14, 3, .14), WOOD, [-6.2, 1.5, .52]], [G.box(.14, 3, .14), WOOD, [-3, 1.5, .52]], [G.box(3.8, .1, .55), col, [-4.6, 3.05, .72], [.3, 0, 0]],      // 연장 걸이
+    [G.box(.08, .62, .06), '#e0b07a', [-5.7, 1.95, .6]], [G.box(.32, .16, .1), '#5a5f66', [-5.7, 2.3, .6]],
+    [G.box(.72, .22, .04), '#cfd6dc', [-4.75, 2.1, .6]], [G.box(.22, .3, .07), '#e8593c', [-4.3, 2.1, .6]],
+    rod([-3.9, 1.7, .6], [-3.3, 1.7, .6], .04, '#f2c21a'), rod([-3.3, 1.7, .6], [-3.3, 2.5, .6], .04, '#f2c21a'), rod([-3.3, 2.5, .6], [-3.9, 1.7, .6], .04, '#f2c21a'));
+  sign(g, -4.6, 3.95, .55, 'truss', { w: 1.5, bg: '#1c2b3a' });
+  for (let i = 0; i < 4; i++) parts.push([G.box(.8, .13, 2.3), ['#e0b07a', '#c9995c', '#d3a468', '#bd8c52'][i], [-2.75 + (i % 2) * .08, .07 + i * .14, 1.5], [0, i % 2 ? .05 : -.03, 0]]);      // 쌓아 둔 널빤지
+  lantern(g, -6.2, 2.6, 1, '#ffd27a', .9, .25);
+  parts.push([G.box(.12, 2.7, .12), WOOD, [4.6, 1.35, 1.6]]);
+  bulbs(g, [-s, 2 * L, s], [-6.2, 3.05, .52], 6, .5); bulbs(g, [s, 2 * L, s], [4.6, 2.7, 1.6], 6, .5);
+  g.add(baked(parts));
+  return { group: g, circle: 2.6, boxes: [[-6.3, .3, -2.3, 2.4]], circles: [[4.6, 1.6, .3]], entry: [2.6, -4], labelY: 13.9 };
 }
 
 /* ───────── 도서관 ───────── */
@@ -247,8 +343,24 @@ function library(p, c) {
   const colM = cm(PAPER);
   for (const x of [-11, -5, 5, 11]) cut.add(Cyl(.55, .62, 6.5, colM, x, 0, 10.9, 14));
   cut.add(B(26, .5, 3.6, cm('#e6dcc6'), 0, 6.5, 10.2));
-  const roof = gable(33, 5, 23.4, tiles(p.color, cm)); roof.position.set(0, 7, 1); cut.add(roof);
+  const rf = gable(33, 5, 23.4, tiles(p.color, cm)); rf.position.set(0, 7, 1); cut.add(rf);
   const ped = gable(27, 3.9, .3, cm(wall)); ped.position.set(0, 7.25, 12.75); cut.add(ped);
+  { const rt = baked(roofParts(33, 5, 23.4, p.color, { t: .3 })); rt.position.set(0, 7, 1); cut.add(rt); }      // 지붕 테두리 (겨울에는 눈)
+  sign(cut, 0, 8.8, 12.94, 'book', { w: 2.8, tilt: 0, bg: '#2c3e63' });
+  for (const x of [-8, 0, 8]) lantern(cut, x, 3.9, 11.7, '#ffd27a', 1.1, 2.3);                                    // 현관에 늘어뜨린 등불
+  { const cy = 11.4, cz = -2;                                                                                    // 지붕 위 등불탑
+    cut.add(B(2.4, 1.7, 2.4, CREAM, 0, cy, cz));
+    const cap = mesh(G.cone(2.15, 1.5, 4), p.color, 0, cy + 2.45, cz); cap.rotation.y = Math.PI / 4; cut.add(cap);
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; litWin(face(cut, Math.sin(a) * 1.21, cz + Math.cos(a) * 1.21, a, cy), 0, .95, 1.2, .8, { glow: 2.2 }); }
+    cut.add(lit([[G.ball(.2, 8, 6), '#ffe07a', [0, cy + 3.45, cz]]])); const gl = glow('#ffe07a', 2.2, .45); gl.position.set(0, cy + 3.45, cz); cut.add(gl); }
+  g.add(B(9.6, .1, 1.3, '#d8cfbc', 0, 0, 13.25));                                                                // 계단과 돌등
+  { const parts = [];
+    for (const s of [-1, 1]) {
+      const x = s * 5.6, z = 13.4;
+      parts.push([G.box(.8, .5, .8), '#a39d90', [x, .25, z]], [G.box(.4, .9, .4), '#b3ad9f', [x, .95, z]], [G.box(.95, .14, .95), '#8f8a7e', [x, 1.47, z]], [G.box(1, .14, 1), '#8f8a7e', [x, 2.2, z]], [G.cone(.62, .45, 4), '#6e695f', [x, 2.5, z], [0, Math.PI / 4, 0]]);
+      g.add(lit([[G.box(.56, .58, .56), '#ffd27a', [x, 1.84, z]]])); const gl = glow('#ffd27a', 3, .42); gl.position.set(x, 1.84, z); g.add(gl);
+    }
+    g.add(baked(parts)); }
 
   // 책장 세 개 — 표지가 보이게 세워 둔 개념서
   const shelves = W.library.shelves, sp = 1.35, gap = 1.2;
@@ -311,16 +423,24 @@ function library(p, c) {
   deskItem(desk('left'), -9.5, 5.7, 2.6, tableL);
   deskItem(desk('right'), 9.5, 5.7, 2.6, tableR);
 
+  const cutGlows = [];                                                      // 사라지는 부분에 새로 단 것들도 함께 흐려지게
+  cut.traverse(o => {
+    if (o.isSprite) { o.material = o.material.clone(); cutGlows.push([o.material, o.material.opacity]); return; }
+    if (!o.isMesh) return;
+    const fix = m => cutMats.includes(m) ? m : (m = m.clone(), m.transparent = true, cutMats.push(m), m);
+    o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+  });
   let cutT = 1;
   return {
     group: g, items, entry: [0, 14.5], labelY: 13, keep: 24,
     boxes: [[-15, -9.3, 15, -7.05], [-15.2, -9, -14.3, 9], [14.3, -9, 15.2, 9], [-15, 8.3, -3, 9.1], [3, 8.3, 15, 9.1], [-11.8, 2, -7.2, 4.4], [7.2, 2, 11.8, 4.4]],
-    circles: [[0, -1.6, 1.05], [-11, 10.9, .7], [-5, 10.9, .7], [5, 10.9, .7], [11, 10.9, .7]],
+    circles: [[0, -1.6, 1.05], [-11, 10.9, .7], [-5, 10.9, .7], [5, 10.9, .7], [11, 10.9, .7], [-5.6, 13.4, .6], [5.6, 13.4, .6]],
     update(dt, s) {
       const inside = Math.abs(s.px) < 15.5 && s.pz > -9.5 && s.pz < 13.2;
       cutT += ((inside ? 0 : 1) - cutT) * Math.min(1, dt * 7);
       cut.visible = cutT > .03; bookTags.visible = cutT < .4;
       for (const m of cutMats) { m.opacity = cutT; m.transparent = cutT < .98; }
+      for (const q of cutGlows) q[0].opacity = q[1] * cutT;
       for (const l of lifts) {
         const t = Math.min(1, dt * 10), m = l.mesh;
         m.position.y = lerp(m.position.y, l.on ? 2.12 : 1.84, t); m.position.z = lerp(m.position.z, l.on ? -7.1 : -7.5, t);
