@@ -109,7 +109,7 @@
     save();
     if (!featsReady) return;
     const hat = UI.hats.find(h => h.feat === fresh.id), all = UI.featDone('all');
-    setTimeout(() => { UI.toast(all ? '도전 과제를 모두 해냈어요! 황금 월계관이 열렸어요' : '도전 과제 달성: ' + fresh.name + (hat ? ' · 새 모자 ' + hat.name : '')); SFX.play('stamp'); }, 3200);
+    setTimeout(() => { UI.toast(all ? '도전 과제를 모두 해냈어요! 황금 월계관이 열렸어요' : '도전 과제 달성: ' + fresh.name + (hat ? ' · 새 모자 ' + hat.name : '')); SFX.play('feat'); }, 3200);
   }
   UI.did = (id, key) => {
     if (key != null) { const m = state.did[id] = state.did[id] || {}; if (m[key]) return; m[key] = 1; } else { if (state.did[id]) return; state.did[id] = 1; }
@@ -136,7 +136,7 @@
   $('charList').addEventListener('click', pickChar); $('charList2').addEventListener('click', pickChar);
   $('faceBtn').addEventListener('click', () => UI.panel(true));
   function pop() { const c = $('acornChip'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
-  function newHat(before) { const h = UI.hats.find(x => x.need > before && x.need <= UI.acorns()); if (h) setTimeout(() => UI.toast('새 모자가 열렸어요: ' + h.name + ' (여행 수첩에서 써 보기)'), 900); }
+  function newHat(before) { const h = UI.hats.find(x => x.need > before && x.need <= UI.acorns()); if (h) setTimeout(() => { UI.toast('새 모자가 열렸어요: ' + h.name + ' (여행 수첩에서 써 보기)'); SFX.play('hat'); }, 900); }
   UI.pickAcorn = id => { if (state.acorns[id]) return false; const before = UI.acorns(); state.acorns[id] = 1; save(); renderPanel(); pop(); newHat(before); return true; };
   UI.stamped = id => !!state.stamps[id];
   function stamp(id) {

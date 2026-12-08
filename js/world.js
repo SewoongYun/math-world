@@ -179,9 +179,9 @@ async function main() {
   try { const s = localStorage.getItem(TKEY), h = new Date().getHours(); todName = TOD[s] ? s : h >= 20 || h < 6 ? 'night' : h >= 17 ? 'dusk' : 'day'; } catch (e) {}
   const todNow = {}; for (const k of TCOL) todNow[k] = new THREE.Color(TOD[todName][k]); for (const k of TNUM) todNow[k] = TOD[todName][k];
   const todShow = () => { const b = $('todBtn'); if (b) b.textContent = TOD[todName].mark + ' ' + TOD[todName].name; };
-  const setTod = (name, keep) => { if (!TOD[name]) return; todName = name; todShow(); if (keep) try { localStorage.setItem(TKEY, name); } catch (e) {} };
-  if ($('todBtn')) $('todBtn').addEventListener('click', () => { const o = ['day', 'dusk', 'night']; setTod(o[(o.indexOf(todName) + 1) % 3], true); UI.toast(todName === 'day' ? '해가 높이 떴어요' : todName === 'dusk' ? '노을이 지고 불이 하나둘 켜져요' : '밤이 되었어요. 창마다 불빛이 환해요'); });
-  todShow();
+  const setTod = (name, keep) => { if (!TOD[name]) return; todName = name; todShow(); SFX.time(name); if (keep) try { localStorage.setItem(TKEY, name); } catch (e) {} };
+  if ($('todBtn')) $('todBtn').addEventListener('click', () => { const o = ['day', 'dusk', 'night']; setTod(o[(o.indexOf(todName) + 1) % 3], true); SFX.play(todName); UI.toast(todName === 'day' ? '해가 높이 떴어요' : todName === 'dusk' ? '노을이 지고 불이 하나둘 켜져요' : '밤이 되었어요. 창마다 불빛이 환해요'); });
+  todShow(); SFX.time(todName);
   function todStep(dt, under) {
     const T = TOD[todName], k = 1 - Math.exp(-dt * 1.3);
     for (const key of TCOL) todNow[key].lerp(todC.set(T[key]), k);
