@@ -35,11 +35,20 @@ function timberBox(w, h, d, wall = CREAM) {
   return mesh(new THREE.BoxGeometry(w, h, d), [s, s, p, p, f, f], 0, h / 2, 0);
 }
 /* 기둥 두 개에 세운 안내판 */
-function signBoard(w, h, tex, x, y, z, ry = 0) {
+/* 체험물 뒤의 칠판: 글씨가 도트로 뭉개지지 않게 s 배로 키우고, 앞의 물건에 덜 가리게 조금 올려 세움.
+   위에서 비스듬히 내려다보는 화면이라 곧게 세우면 납작해 보이므로, 이젤처럼 뒤로 눕혀(LEAN) 화면 쪽을 보게 함.
+   밝은 크림 줄 + 나무 틀로 둘러서 눈밭·풀밭·밤 어디서든 칠판이 또렷하게 떠 보이게 함 */
+const LEAN = .5;
+function signBoard(w, h, tex, x, y, z, ry = 0, s = 1.5) {
+  const bottom = y - h / 2 + (s > 1 ? .35 : 0), y0 = bottom - .35; w *= s; h *= s;
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
-  g.add(B(w + .26, h + .26, .14, INK, 0, y - h / 2 - .13, -.09));
-  const p = board(w, h, tex); p.position.set(0, y, 0); g.add(p);
-  for (const sx of [-1, 1]) g.add(Cyl(.09, .09, y - h / 2, WOOD, sx * (w / 2 - .3), 0, -.09, 6));
+  const tilt = new THREE.Group(); tilt.position.set(0, y0, 0); tilt.rotation.x = -LEAN; g.add(tilt);
+  tilt.add(B(w + .7, h + .7, .16, WOOD, 0, 0, -.13));
+  tilt.add(B(w + .26, h + .26, .18, CREAM, 0, .22, -.1));
+  const p = board(w, h, tex); p.position.set(0, .35 + h / 2, 0); tilt.add(p);
+  for (const sx of [-1, 1]) g.add(Cyl(.12, .12, y0 + .1, WOOD, sx * (w / 2 - .4), 0, -.13, 6));
+  const bz = -.25 - Math.sin(LEAN) * h * .55;
+  g.add(beam(V(0, 0, bz - 1.1), V(0, y0 + Math.cos(LEAN) * h * .55, bz), .1, WOOD));   // 이젤처럼 뒤에서 받치는 다리
   return g;
 }
 
@@ -1144,8 +1153,8 @@ function aquarium(p, c) {
   };
   newTank();
   const texT = canvasTex(640, 370, drawTank);
-  g.add(signBoard(5.4, 3.12, texT, 9.2, 3.3, OZ - HD + 1.2));
-  g.add(signBoard(4.6, 2.66, texL, 5.6, 3.1, TZ0 - 10, -.5));
+  g.add(signBoard(5.4, 3.12, texT, 9.2, 3.3, OZ - HD + 1.2, 0, 1.2));
+  g.add(signBoard(4.6, 2.66, texL, 5.6, 3.1, TZ0 - 10, -.5, 1.2));
   const quizAct = { label: () => (UI.stamped(p.id) ? '문제 다시 풀기' : '도장 문제 풀기'), key: 'Q', cls: 'stamp', run: () => UI.quiz(p.id) };
   const tunnelCard = { place: p, quiz: UI.hasQuiz(p), screen: texL, kicker: '지수함수', title: '수심과 빛', color: '#1c7ed6', text: '10m 내려갈 때마다 빛이 절반으로 줄어요. 터널을 따라 걸으며 주위가 어두워지는 것을 느껴 보세요.', chips: ['10m 마다 1/2', '지수함수'], actions: UI.hasQuiz(p) ? [quizAct] : [] };
   const MOOD = { name: p.name, sub: '유리 터널을 따라 내려가 보세요', music: 'aqua', light: 1 };

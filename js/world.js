@@ -669,9 +669,21 @@ async function main() {
   let cur = null, mapOn = false, mapT = 0, target = null, pendingAuto = null, stuck = 0, screenT = 0;
   const started = () => $('intro').classList.contains('gone');
   const promptEl = $('prompt'), pScreen = $('pScreen'), psg = pScreen.getContext('2d');
+  /* 칠판 크게 보기: 카드 속 칠판을 누르면 화면 가운데에 크게 (계속 같이 바뀜). 아무 곳이나 누르거나 Esc 로 닫음 */
+  const bigEl = $('boardBig'), bigC = $('bigScreen'), bsg = bigC.getContext('2d');
+  const bigOn = () => !bigEl.hidden;
+  function drawBig() { if (pScreen.width && (bigC.width !== pScreen.width || bigC.height !== pScreen.height)) { bigC.width = pScreen.width; bigC.height = pScreen.height; } bsg.drawImage(pScreen, 0, 0); }
+  function openBig() {
+    if (!cur || !cur.screen) return;
+    drawBig(); bigC.style.width = `min(94vw, 900px, calc((100vh - 70px) * ${(pScreen.width / pScreen.height || 1.73).toFixed(3)}))`;
+    bigEl.hidden = false;
+  }
+  const closeBig = () => { bigEl.hidden = true; };
+  $('pScrBtn').addEventListener('click', openBig);
+  bigEl.addEventListener('click', () => { closeBig(); canvas.focus(); });
   function renderPrompt() {
     const it = cur;
-    if (!it || mapOn || riding || watching) { promptEl.classList.remove('on'); document.body.style.setProperty('--ph', '0px'); return; }
+    if (!it || mapOn || riding || watching) { promptEl.classList.remove('on'); document.body.style.setProperty('--ph', '0px'); closeBig(); return; }
     promptEl.style.setProperty('--pc', it.color || '#b8432f');
     $('pKicker').textContent = it.kicker || ''; $('pTitle').textContent = it.title; $('pText').innerHTML = UI.math(it.text || '') + (it.npc ? (it.more ? '<i class="pMore">▼</i>' : '<i class="pEnd">끝</i>') : '');
     const chips = $('pChips'); chips.replaceChildren(...(it.chips || []).map(c => Object.assign(document.createElement('li'), { textContent: c })));
@@ -680,7 +692,7 @@ async function main() {
     ms.hidden = !it.quiz; ms.classList.toggle('done', !!done);
     ms.textContent = it.quiz ? (done ? '★ 도장 받음' : '! 문제를 맞히면 도장 + 도토리 3개') : '';
     $('pLocked').hidden = !it.locked; $('pLocked').textContent = it.locked || '';
-    pScreen.hidden = !it.screen; screenT = 0;
+    $('pScrBtn').hidden = !it.screen; screenT = 0; if (!it.screen) closeBig();
     const acts = $('pActs');
     acts.replaceChildren(...(it.actions || []).map((a, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (i ? '' : ' primary') + (a.cls ? ' ' + a.cls : '');
@@ -693,8 +705,12 @@ async function main() {
     promptEl.classList.add('on'); document.body.style.setProperty('--ph', promptEl.offsetHeight + 'px');
   }
   function act(i) { if (!cur || mapOn || riding) return; const a = cur.actions && cur.actions[i]; if (!a) return; a.run(); renderPrompt(); }
+  const plateOf = it => it && it.place && it.place.kind !== 'library' && built[it.place.id] ? built[it.place.id].lb : null;
   function setCur(it) {
     if (cur && cur.focus) cur.focus(false);
+    const was = plateOf(cur), now = plateOf(it);
+    if (was && was !== now) was.visible = true;
+    if (now) now.visible = false;                            // 그 장소 앞에 서 있는 동안은 3D 이름표를 걷음 (카드에 이름이 있고, 뒤의 칠판을 가리지 않게)
     cur = it;
     if (it && it.focus) it.focus(true);
     if (it && started()) SFX.play(it.npc ? 'talk' : 'open');
@@ -951,6 +967,7 @@ async function main() {
     if (k === 'q' && !e.repeat && !mapOn && !riding && cur && cur.place && cur.quiz) UI.quiz(cur.place.id);
     if (k === 'm' && !e.repeat) setMap(!mapOn);
     if (k === 'c' && !e.repeat && mapOn) setLinks(!linksOn);
+    if (k === 'escape' && bigOn()) closeBig();
     if (k === 'escape' && mapOn) setMap(false);
     if (mapOn && (k === '+' || k === '=')) zoomMap(mapZT * 1.6);
     if (mapOn && (k === '-' || k === '_')) zoomMap(mapZT / 1.6);
@@ -1198,7 +1215,7 @@ async function main() {
     if (riding) best = cur;                                  // 타는 동안에는 지나치는 다른 것에 한눈팔지 않음
     if (best !== cur && !(best && cur && best.place && best.place === cur.place)) setCur(best);
     if (pendingAuto) { if (cur === pendingAuto && cur.auto) act(0); pendingAuto = null; }
-    if (cur && cur.screen && !mapOn && (screenT -= dt) <= 0) { screenT = .25; const c = cur.screen.userData.c; if (pScreen.width !== c.width) { pScreen.width = c.width; pScreen.height = c.height; } psg.drawImage(c, 0, 0); }
+    if (cur && cur.screen && !mapOn && (screenT -= dt) <= 0) { screenT = .25; const c = cur.screen.userData.c; if (pScreen.width !== c.width) { pScreen.width = c.width; pScreen.height = c.height; } psg.drawImage(c, 0, 0); if (bigOn()) drawBig(); }
 
     let inside = false, watch = null, mood = null;
     for (const q of updaters) {
