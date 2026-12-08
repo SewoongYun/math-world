@@ -46,8 +46,27 @@
   UI.math = text => UI.mathParts(text).map(p => typeof p === 'string' ? esc(p)
     : `<span class="frac" role="img" aria-label="${esc(p.d)}분의 ${esc(p.n)}"><span class="fn" aria-hidden="true">${esc(p.n)}</span><span class="fd" aria-hidden="true">${esc(p.d)}</span></span>`).join('');
 
+  /* ── 틀 그림: 모서리가 둥근 도트 상자의 윤곽·윗줄 빛·아랫단(lip)·그림자(sh)만 3배로 그려 CSS 변수로 넘김.
+        가운데는 비워 두어서, 바탕색은 CSS 가 정함(index.html 의 border-image 가 씀) ── */
+  const boxImg = (line, lip, sh) => {
+    const S = 3, Wd = 9, Hs = 9 + lip, c = document.createElement('canvas'); c.width = Wd * S; c.height = (Hs + sh) * S;
+    const q = c.getContext('2d');
+    const at = (x, y) => { const dx = Math.min(x, Wd - 1 - x), dy = Math.min(y, Hs - 1 - y); return dx + dy < 2 ? 0 : (!dx || !dy || dx + dy === 2) ? 1 : 2; };   // 0 바깥 · 1 윤곽 · 2 안
+    for (let y = 0; y < Hs + sh; y++) for (let x = 0; x < Wd; x++) {
+      const k = y < Hs ? at(x, y) : 0;
+      const col = k === 1 ? line : k === 2 ? (y === 1 ? 'rgba(255,255,255,.42)' : y >= Hs - 1 - lip ? 'rgba(96,58,36,.25)' : '') : (sh && y >= sh && at(x, y - sh) ? 'rgba(74,50,40,.26)' : '');
+      if (col) { q.fillStyle = col; q.fillRect(x * S, y * S, S, S); }
+    }
+    return 'url(' + c.toDataURL() + ')';
+  };
+  {
+    const rs = document.documentElement.style, LINE = '#7c5644', LINE2 = '#4f3b36';
+    rs.setProperty('--f0', boxImg(LINE, 0, 0)); rs.setProperty('--f1', boxImg(LINE, 1, 0)); rs.setProperty('--f2', boxImg(LINE, 2, 0));
+    rs.setProperty('--fs', boxImg(LINE, 2, 2)); rs.setProperty('--fsd', boxImg(LINE2, 2, 2)); rs.setProperty('--c0', boxImg('#c9a077', 0, 0));
+  }
+
   /* ── 도트 그림 (이모지처럼 단추 앞에 붙이는 11×11 그림). HTML 에서는 data-ic="이름", 코드에서는 UI.setIc(단추, 이름, 글) ── */
-  const ICK = { '#': '#211d2b', y: '#ffd23e', Y: '#ff9a1f', w: '#ffffff', o: '#fffaf0', g: '#cfc8d6', G: '#8a8496', r: '#ef4a5c', R: '#c9382f', b: '#2f8fe8', s: '#9fd8ff', n: '#b9834d', N: '#6b4a2f', e: '#5cb85c', E: '#2f7a3a', p: '#ff9ebb', f: '#ffcf9e' };
+  const ICK = { '#': '#54382f', y: '#ffd23e', Y: '#ff9a1f', w: '#ffffff', o: '#fffaf0', g: '#cfc8d6', G: '#8a8496', r: '#ef4a5c', R: '#c9382f', b: '#2f8fe8', s: '#9fd8ff', n: '#b9834d', N: '#6b4a2f', e: '#5cb85c', E: '#2f7a3a', p: '#ff9ebb', f: '#ffcf9e' };
   const ICONS = {
     gear:    ['....###....', '.##.#G#.##.', '.#G##G##G#.', '..#GGGGG#..', '###G###G###', '#GGG#.#GGG#', '###G###G###', '..#GGGGG#..', '.#G##G##G#.', '.##.#G#.##.', '....###....'],
     sit:     ['...........', '.#########.', '.#nnnnnnn#.', '.#########.', '.#nnnnnnn#.', '.#########.', '###########', '#nnnnnnnnn#', '###########', '.#N#...#N#.', '.###...###.'],

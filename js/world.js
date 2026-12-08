@@ -37,7 +37,7 @@ function themeFor(name, S) {
 async function main() {
   const sample = '수학 섬 여행 0123456789 도장 문제 다람이';
   await Promise.race([
-    Promise.all([document.fonts.load('12px Galmuri11', sample), document.fonts.load('15px Galmuri14', sample), document.fonts.load('800 40px "Pretendard Variable"', JSON.stringify(W)), document.fonts.load('900 40px "Noto Serif KR"', sample)]),
+    Promise.all([document.fonts.load('12px Galmuri11', sample), document.fonts.load('16px NeoDunggeunmo', sample), document.fonts.load('15px Galmuri14', sample), document.fonts.load('800 40px "Pretendard Variable"', JSON.stringify(W)), document.fonts.load('900 40px "Noto Serif KR"', sample)]),
     new Promise(r => setTimeout(r, 3000))
   ]).catch(() => {});
 
