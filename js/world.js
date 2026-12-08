@@ -66,7 +66,7 @@ async function main() {
         float l = dot(c, vec3(.299, .587, .114));
         c = mix(c, c * vec3(.52, .6, .95), (1. - smoothstep(.1, .6, l)) * .55);   // 그늘은 푸른 보랏빛으로
         c = mix(vec3(l), c, 1.1) * vec3(1.05, 1., .93);                           // 살짝 진하게, 따뜻한 햇빛
-        if (f - d > edge) c = mix(c, vec3(.13, .1, .17), .6);                     // 앞쪽 물체의 가장자리에 외곽선
+        if (f - d > edge) c = mix(mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.35) * vec3(.5, .43, .54), vec3(.13, .1, .17), .22);   // 앞쪽 물체의 가장자리에 외곽선: 검정 대신 그 물체 색을 어둡고 진하게
         c = floor(c * 22. + .5 + (bayer(gl_FragCoord.xy + off) - .5) * .9) / 22.;       // 색 단계를 줄이고 점묘로 메움
         gl_FragColor = vec4(c, 1.);
       }`
@@ -241,9 +241,9 @@ async function main() {
   const sitDown = s => { if (riding || mapOn || seat || pl.y > 0) return; seat = { ...s, sx: pl.x, sz: pl.z, t: 0, k: 0, out: null }; idle = 0; target = null; marker.visible = false; if (s.y) SFX.play('jump'); };
   const standUp = () => { if (seat && seat.out == null) seat.out = 0; };
   const sitHere = () => { if (seat) standUp(); else sitDown({ x: pl.x, z: pl.z, y: 0, h: pl.heading, ox: pl.x, oz: pl.z, it: null }); };
-  const doWave = () => { if (riding || mapOn || !started()) return; wave = 1.5; SFX.play('talk'); };
+  const doWave = () => { if (riding || mapOn || !started()) return; wave = 1.5; SFX.play('talk'); emote(null, 'note'); for (const n of npcs) if (Math.hypot(n.x - pl.x, n.z - pl.z) < 7) { n.wave = 1.5; emote(n, 'heart', 1.7); } };
   let riding = null;                                        // 체험물이 캐릭터를 태우고 있는 동안 (미끄럼틀): { dur, at(t), end(), t, world, rot }
-  const startRide = (spec, world, rot) => { if (riding || mapOn) return false; seat = null; riding = { ...spec, t: 0, world, rot }; target = null; marker.visible = false; renderPrompt(); return true; };
+  const startRide = (spec, world, rot) => { if (riding || mapOn) return false; seat = null; riding = { ...spec, t: 0, world, rot }; if (!spec.walk) emote(null, 'bang', 1.1); target = null; marker.visible = false; renderPrompt(); return true; };
   const stopRide = cut => { const r = riding; if (!r) return; riding = null; pl.y = 0; pl.vy = 0; if (r.end) r.end(!!cut); renderPrompt(); };
   for (const p of W.places) {
     const a = (p.rot || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
@@ -375,7 +375,7 @@ async function main() {
     let n = 0;
     const says = v.says && v.says.length ? v.says : ['안녕!'];
     const page = () => { it.text = says[n]; it.more = n < says.length - 1; it.kicker = '섬 주민' + (says.length > 1 ? ' · ' + (n + 1) + '/' + says.length : ''); };
-    const it = { x, z, r: 3.6, npc: true, title: v.name, color: v.color || '#6b4a2f', actions: says.length > 1 ? [{ label: () => it.more ? '이야기 더 듣기' : '처음부터 다시 듣기', run: () => { n = (n + 1) % says.length; page(); SFX.play('talk'); } }] : [] };
+    const it = { x, z, r: 3.6, npc: true, title: v.name, color: v.color || '#6b4a2f', actions: says.length > 1 ? [{ label: () => it.more ? '이야기 더 듣기' : '처음부터 다시 듣기', run: () => { n = (n + 1) % says.length; page(); SFX.play('talk'); emote(it.who, n % 2 ? 'note' : 'dots', 1.4); } }] : [] };
     page();
     items.push(it); c.kid.userData.item = it; pickRoots.push(c.kid);
     it.who = { c, x, z, ph: x * .7 + z, wave: 0 }; npcs.push(it.who);
@@ -586,9 +586,9 @@ async function main() {
     cur = it;
     if (it && it.focus) it.focus(true);
     if (it && started()) SFX.play(it.npc ? 'talk' : 'open');
-    if (it && it.npc && started() && !seat) { wave = 1.2; if (it.who) it.who.wave = 1.5; }      // 주민을 만나면 서로 손을 흔듦
+    if (it && it.npc && started() && !seat) { wave = 1.2; if (it.who) { it.who.wave = 1.5; emote(it.who, 'smile', 1.5); } }      // 주민을 만나면 서로 손을 흔듦
     renderPrompt();
-    if (it && it.place && started() && UI.mark('places', it.place.id)) UI.toast(it.place.name + ' 도착!' + (it.quiz ? ' 문제를 맞히면 도장을 받아요' : ''));
+    if (it && it.place && started() && UI.mark('places', it.place.id) && (emote(null, 'bang', 1.4), true)) UI.toast(it.place.name + ' 도착!' + (it.quiz ? ' 문제를 맞히면 도장을 받아요' : ''));
   }
 
   /* ── 화면 위 이름표 (3D 속 자리에 또렷한 글자를 띄움) ── */
@@ -616,6 +616,41 @@ async function main() {
     thinkT.el.style.setProperty('--cloud', px(24, (x, y) => (x > 4 && x < 20 && y > 4 && y < 20) || puffs.some(p => Math.hypot(x - p[0], y - p[1]) < p[2])));
     thinkT.el.style.setProperty('--dot', px(5, (x, y) => Math.hypot(x - 2.5, y - 2.5) < 1.9));
   }
+  /* ── 감정 말풍선: 머리 옆에 잠깐 뜨는 도트 그림 (하트·땀·?·…·방긋·zZ·!·♪·반짝). emote(누구, 무엇, 몇 초) — 누구가 null 이면 주인공 ── */
+  const EMO = (() => {
+    const KEY = { '#': '#211d2b', o: '#fffaf0', g: '#cfc8d6', r: '#ef4a5c', w: '#ffffff', b: '#2f8fe8', p: '#ffb3c4', y: '#ffd23e', Y: '#ff9a1f' };
+    const BUB = ['....#######....', '..##ooooooo##..', '.#ooooooooooo#.', '#ooooooooooooo#', '#ooooooooooooo#', '#ooooooooooooo#', '#ooooooooooooo#', '#ooooooooooooo#', '#oooooooooooog#', '.#oooooooooog#.', '..##oooooog##..', '....##ooo##....', '......#og#.....', '......#o#......', '.......#.......'];
+    const ICON = {
+      heart: ['.rr.rr.', 'rrrrrwr', 'rrrrrrr', '.rrrrr.', '..rrr..', '...r...'],
+      drop: ['..b..', '..b..', '.bbb.', '.bbb.', 'bbbbb', 'bwbbb', '.bbb.'],
+      ask: ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..'],
+      dots: ['##.##.##', '##.##.##'],
+      smile: ['.#...#.', '.#...#.', 'p.....p', '#.....#', '.#####.'],
+      zz: ['####...', '..#....', '.#.....', '####...', '...###.', '....#..', '...###.'],
+      bang: ['##', '##', '##', '##', '..', '##', '##'],
+      note: ['...###', '...#.#', '...#..', '...#..', '.###..', '####..', '.##...'],
+      spark: ['...y...', '...y...', '..yYy..', 'yyYwYyy', '..yYy..', '...y...', '...y...']
+    };
+    const out = {};
+    for (const k in ICON) {
+      const c = document.createElement('canvas'); c.width = c.height = 15; const q = c.getContext('2d'), ic = ICON[k];
+      const put = (rows, x0, y0) => rows.forEach((r, y) => [...r].forEach((ch, x) => { if (KEY[ch]) { q.fillStyle = KEY[ch]; q.fillRect(x0 + x, y0 + y, 1, 1); } }));
+      put(BUB, 0, 0); put(ic, 7 - Math.floor(ic[0].length / 2), Math.floor(6 - ic.length / 2));
+      out[k] = 'url(' + c.toDataURL() + ')';
+    }
+    return out;
+  })();
+  const emos = [], HAPPY = new Set(['heart', 'smile', 'note', 'spark']), WIDE = new Set(['bang', 'ask']);
+  function emote(who, kind, dur = 1.5) {
+    if (!EMO[kind]) return;
+    let m = emos.find(e => e.who === who);
+    if (!m) { const el = document.createElement('div'); el.className = 'wl emo'; el.style.display = 'none'; el.innerHTML = '<i></i>'; layer.appendChild(el); m = { who, el, t: 0, kind: '', on: false }; emos.push(m); }
+    m.kind = kind; m.t = dur;
+    const i = m.el.firstChild; i.style.backgroundImage = EMO[kind]; i.style.width = i.style.height = 15 * Math.min(PX, 4) + 'px';
+    i.style.animation = 'none'; void i.offsetWidth; i.style.animation = '';
+  }
+  const face = who => { const m = emos.find(e => e.who === who && e.t > 0); return !m ? 0 : HAPPY.has(m.kind) ? 1 : WIDE.has(m.kind) ? 2 : 0; };   // 1 = 웃는 눈, 2 = 놀란 눈
+  UI.onEmote = k => emote(null, k, 2.2);
   let laid = false;
   function drawTags(e) {
     const L = -PX + tx, Tp = -PX + ty, Wd = RW * PX, Hd = RH * PX, big = e > .5;
@@ -646,6 +681,11 @@ async function main() {
       for (const r of R) r.t.off = r.y - r.t.y;
     }
     if (e < .5 && laid) { laid = false; for (const t of tags) t.off = 0; }
+    for (const m of emos) {
+      const on = m.t > 0 && !big;
+      if (on) { const w = m.who; tmp.set(w ? w.x : pl.x, w ? 3.2 : pl.y + 3.3, w ? w.z : pl.z).project(camera); m.el.style.transform = `translate(${Math.round(L + (tmp.x * .5 + .5) * Wd + 9 * PX)}px,${Math.round(Tp + (.5 - tmp.y * .5) * Hd)}px) translate(-50%,-100%)`; }
+      if (on !== m.on) { m.on = on; m.el.style.display = on ? '' : 'none'; }
+    }
     for (const t of tags) if (t.on) t.el.style.transform = `translate(${Math.round(t.x)}px,${Math.round(t.y + (laid ? t.off : 0))}px) translate(-50%,-100%)`;
   }
 
@@ -823,10 +863,15 @@ async function main() {
     if (riding) {                                             // 미끄럼틀을 타는 중: 자리는 체험물이 정해 줌
       const r = riding; r.t += dt;
       const q = r.at(Math.min(r.t, r.dur)), w = r.world(q[0], q[2]);
-      if (!r.t0) { r.t0 = 1; SFX.play('jump'); }
-      pl.x = w[0]; pl.z = w[1]; pl.y = Math.max(.001, q[1]); pl.vy = 0; pl.heading = q[3] + r.rot; pl.moving = 0; lean = q[4]; sit = q[5];
+      if (!r.t0) { r.t0 = 1; if (!r.walk) SFX.play('jump'); }
+      if (r.walk) {                                           // 계단처럼 걸어서 가는 길: 다리를 움직이고, 멀리 건너뛰면(화면이 닫힌 틈) 카메라도 바로 옮김
+        const d = Math.hypot(w[0] - pl.x, w[1] - pl.z);
+        if (d > 30) { look.set(w[0], 1.2 + q[1], w[1]); cam.yaw = r.rot; } else pl.phase += Math.hypot(d, q[1] - pl.y) * 1.7 * (r.pace || 1);
+        pl.x = w[0]; pl.z = w[1]; pl.y = q[1]; pl.moving = Math.min(1, pl.moving + dt * 8);
+      } else { pl.x = w[0]; pl.z = w[1]; pl.y = Math.max(.001, q[1]); pl.moving = 0; }
+      pl.vy = 0; pl.heading = q[3] + r.rot; lean = q[4]; sit = q[5];
       if (sit > .9 && Math.random() < dt * 14) puff(pl.x, pl.y + .15, pl.z, 1, '#fff6d8', .5);
-      if (r.t >= r.dur) { stopRide(false); puff(pl.x, .2, pl.z, 6, '#f3e9cf'); SFX.play('land'); lean = 0; sit = 0; }
+      if (r.t >= r.dur) { stopRide(false); if (!r.walk) { puff(pl.x, .2, pl.z, 6, '#f3e9cf'); SFX.play('land'); emote(null, 'heart', 1.6); } lean = 0; sit = 0; }
     } else if (seat) {                                        // 앉아 있는 중 (벤치·바닥): 걸으려 하면 일어남
       const s = seat, go = !mapOn && started() && (target || ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].some(k => keys.has(k)));
       if (go && s.t > .3) standUp();
@@ -874,15 +919,19 @@ async function main() {
     if (!riding && !seat && (pl.vy || pl.y > 0)) { pl.vy -= 26 * dt; pl.y += pl.vy * dt; if (pl.y <= 0) { pl.y = 0; pl.vy = 0; puff(pl.x, .2, pl.z, 4, '#f3e9cf'); SFX.play('land'); } }
 
     // 캐릭터: 달릴 때는 깡충깡충 뛰고, 가만히 서 있으면 도토리를 꺼내 갉아 먹음
-    const sk = seat ? seat.k : 0, mv = pl.moving, hp = pl.phase, air = pl.y > 0 && !seat ? 1 : 0;
+    const sk = seat ? seat.k : 0, mv = pl.moving, hp = pl.phase, air = pl.y > 0 && !seat && !(riding && riding.walk) ? 1 : 0;
     if (wave > 0) wave -= dt;
+    for (const m of emos) if (m.t > 0) m.t -= dt;
     const wv = wave > 0 && !air ? 1 : 0, dangle = seat && seat.y ? 1 : 0;
     idle = mv > .05 || air || wv ? 0 : idle + dt;
     const doze = seat && idle > 9 ? 1 : 0;                   // 오래 앉아 있으면 꾸벅꾸벅
     hold += ((idle > 1.3 && !seat ? 1 : 0) - hold) * Math.min(1, dt * 6);
     const musing = seat && sk > .9 && idle > 1.2 ? 1 : 0;      // 앉아서 생각에 잠김: 턱을 괴고 위를 보며 수학 기호를 떠올림
     muse += ((musing && !doze ? 1 : 0) - muse) * Math.min(1, dt * 6);
-    think.visible = !!musing;
+    think.visible = !!musing && !doze;
+    if (doze && !emos.some(m => !m.who && m.t > .2)) emote(null, 'zz', 2.6);                 // 졸 때는 zZ 말풍선
+    if (!seat && !riding && idle > 11 && idle - dt <= 11) emote(null, 'dots', 2.2);          // 한참 가만히 서 있으면 …
+    const eyeK = face(null);
     if (musing) {
       think.position.set(pl.x, pl.y + 4.1, pl.z);
       const n = doze ? -2 : Math.floor((idle - 1.2) / 1.9);
@@ -893,20 +942,20 @@ async function main() {
       const sx = i ? 1 : -1, sw = Math.sin(hp + .6 + i * .45);
       C.legs[i].rotation.x = air ? lerp(-.7, -1.45, sit) : lerp(sw * .65 * mv, -1.4 + Math.sin(time * 2.4 + i * 3.1) * .16 * dangle, sk);
       C.arms[i].rotation.x = air ? -2.4 : wv && i ? -2.6 : lerp(lerp(-.4 - sw * .7 * mv, -1.2, hold), -1.8, i ? 0 : muse); C.arms[i].rotation.z = wv && i ? Math.sin(time * 15) * .4 : -sx * .46 * hold + (i ? 0 : .55 * muse);
-      C.eyes[i].scale.y = doze || time % 3.7 > 3.58 ? .12 : 1.12;
+      C.eyes[i].scale.y = doze || time % 3.7 > 3.58 ? .12 : eyeK === 1 ? .36 : eyeK === 2 ? 1.45 : 1.12; C.eyes[i].scale.x = eyeK === 2 ? 1.2 : .95;
     }
     C.nut.visible = hold > .6;
     C.tail.rotation.x = -.3 * mv + Math.sin(hp) * .08 * mv + Math.sin(time * 1.7) * .03; C.tail.rotation.z = C.lean + Math.sin(time * 2.2) * .05;
     C.head.rotation.x = -.14 * mv + (Math.sin(time * 11) * .03 + .1) * hold + doze * (.24 + Math.sin(time * 1.5) * .07) - .2 * muse; C.head.rotation.z = Math.sin(time * .9) * .04 * (1 - mv) + Math.sin(time * .8) * .1 * muse;
     C.kid.position.set(pl.x, pl.y + (air ? 0 : Math.abs(Math.sin(hp / 2)) * .3 * mv), pl.z); C.kid.rotation.y = pl.heading; C.kid.rotation.x = riding ? lean : (.2 + Math.cos(hp) * .07) * mv - .1 * sk;
-    const hn = Math.floor(hp / TAU); if (hn !== hopN) { hopN = hn; if (mv > .5 && !air) { puff(pl.x, .15, pl.z, 2, '#f3e9cf', .6); SFX.play('step'); } }
+    const hn = Math.floor(hp / TAU); if (hn !== hopN) { hopN = hn; if (mv > .5 && !air) { puff(pl.x, pl.y + .15, pl.z, 2, '#f3e9cf', .6); SFX.play('step'); } }
     for (const f of anims) f(time, dt);
     for (const n of npcs) {                                  // 주민: 가까이 오면 이쪽을 바라봄
       const k = n.c.kid, near = Math.hypot(pl.x - n.x, pl.z - n.z) < 7;
       let dh = (near ? Math.atan2(pl.x - n.x, pl.z - n.z) : 0) - k.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); k.rotation.y += dh * Math.min(1, dt * 5);
       k.position.y = Math.abs(Math.sin(time * 1.6 + n.ph)) * .07;
       n.c.tail.rotation.z = n.c.lean + Math.sin(time * 2 + n.ph) * .06; n.c.head.rotation.z = Math.sin(time * .8 + n.ph) * .05;
-      for (const eye of n.c.eyes) eye.scale.y = (time + n.ph * .37 + 40) % 4.3 > 4.15 ? .12 : 1.12;
+      const nf = face(n); for (const eye of n.c.eyes) eye.scale.y = (time + n.ph * .37 + 40) % 4.3 > 4.15 ? .12 : nf === 1 ? .36 : 1.12;
       if (n.wave > 0) { n.wave -= dt; n.c.arms[1].rotation.x = n.wave > 0 ? -2.6 : -.4; n.c.arms[1].rotation.z = n.wave > 0 ? Math.sin(time * 15) * .4 : 0; }
     }
     if (marker.visible) { marker.rotation.z = time * 2; marker.scale.setScalar(1 + .15 * Math.sin(time * 6)); }
@@ -914,7 +963,7 @@ async function main() {
 
     // 도토리
     acorns.forEach((a, k) => {
-      if (!a.taken && !mapOn && started() && Math.hypot(a.x - pl.x, a.z - pl.z) < 1.5) { a.taken = true; UI.pickAcorn(a.id); puff(a.x, 1, a.z, 7, '#ffe36a', 1.4); SFX.play('acorn'); }
+      if (!a.taken && !mapOn && started() && Math.hypot(a.x - pl.x, a.z - pl.z) < 1.5) { a.taken = true; UI.pickAcorn(a.id); puff(a.x, 1, a.z, 7, '#ffe36a', 1.4); SFX.play('acorn'); emote(null, 'spark', 1.1); }
       if (a.taken) { acB.setMatrixAt(k, zeroM); acC.setMatrixAt(k, zeroM); return; }
       quat.setFromAxisAngle(UPV, time * 1.4 + k); m4.compose(tmp.set(a.x, .85 + Math.sin(time * 2.2 + k) * .14, a.z), quat, one);
       acB.setMatrixAt(k, m4); acC.setMatrixAt(k, m4);
@@ -961,7 +1010,7 @@ async function main() {
     // 카메라: 비스듬히 내려다보는 평행 투영. 점이 흔들리지 않게 격자에 맞추고, 남는 만큼은 화면을 밀어 줌
     mapT = clamp(mapT + (mapOn ? dt : -dt) * 1.8, 0, 1);
     const e = mapT * mapT * (3 - 2 * mapT), asp = innerWidth / innerHeight;
-    look.lerp(watch ? tmp.set(watch[0], watch[1], watch[2]) : tmp.set(pl.x, 1.2 + (riding ? pl.y * .75 : 0), pl.z), 1 - Math.exp(-dt * (watch ? 5 : 9)));
+    look.lerp(watch ? tmp.set(watch[0], watch[1], watch[2]) : tmp.set(pl.x, 1.2 + (riding ? pl.y * (riding.walk ? 1 : .75) : 0), pl.z), 1 - Math.exp(-dt * (watch ? 5 : 9)));
     const vhBase = cam.dist * 1.25 * (inside ? .8 : 1) * (asp < .8 ? 1.25 : 1);
     vhNow = lerp(vhNow, vhBase * (watch ? clamp(watch[3] / (vhBase * asp), 1, 1.9) : 1), 1 - Math.exp(-dt * 4));      // 좁은 화면(휴대폰)에서는 살짝 물러나 미끄럼틀이 한눈에 들어오게
     cam.yaw = Math.atan2(Math.sin(cam.yaw), Math.cos(cam.yaw));

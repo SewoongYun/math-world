@@ -2,7 +2,7 @@
    모든 건물은 문이 남쪽(+z)을 보도록 만들고, world.js 가 자리(at)·방향(rot)에 맞춰 놓습니다.
    돌려주는 값: group(모양) · size/circle/boxes/circles(부딪히는 곳) · entry(문 앞) · items(가까이 가면 뜨는 것)
                · actions(카드 단추) · update(매 순간) */
-import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat, baked, bake, G } from './kit.js';
+import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat, baked, bake, G, glow } from './kit.js';
 import { TEX } from './tex.js';
 import { makeCritter } from './critter.js';
 
@@ -60,6 +60,38 @@ function signBoard(w, h, tex, x, y, z, ry = 0) {
 }
 
 /* ───────── 건물 ───────── */
+/* ── 세월의 흔적: 벽을 타고 오르는 담쟁이, 흘러내린 녹물, 물가의 이끼 ──
+   담쟁이는 밑동(a 쪽)이 빽빽하고 위로 갈수록 성기며, 색은 그늘·기본·밝음 세 단계 + 새잎.
+   벽이 z 를 보면 axis 'z'(a→b 가 x), x 를 보면 'x'(a→b 가 z). at 은 벽 면의 자리, sign 은 벽이 보는 쪽 */
+const wr = (() => { let s = 7919; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+const LEAF = ['#2f6b4a', '#3f8a55', '#5aa867', '#86c47a'], RUST = ['#7d4f33', '#a8703f', '#c08a52'];
+function ivy(g, a, b, y0, h, at, axis = 'z', sign = 1, amount = 1) {
+  const parts = [], n = Math.round(Math.abs(b - a) * h * 10 * amount);
+  for (let k = 0; k < n; k++) {
+    const v = Math.pow(wr(), 1.7), u = wr() * (1 - v * .75), q = a + (b - a) * u, y = y0 + .1 + v * h, s = .2 + wr() * .17, o = at + sign * (.03 + wr() * .06);
+    parts.push([axis === 'z' ? G.box(s, s, .08) : G.box(.08, s, s), LEAF[Math.min(3, Math.floor(wr() * 2.4 + v * 1.5))], axis === 'z' ? [q, y, o] : [o, y, q]]);
+  }
+  g.add(baked(parts));
+}
+function ivyRound(g, r0, r1, a0, a1, h, amount = 1) {                 // 둥근 벽 (천문대)
+  const parts = [], n = Math.round(Math.abs(a1 - a0) * r0 * h * 10 * amount);
+  for (let k = 0; k < n; k++) {
+    const v = Math.pow(wr(), 1.7), a = a0 + (a1 - a0) * wr() * (1 - v * .7), y = .1 + v * h, r = lerp(r0, r1, v) + .04 + wr() * .06, s = .2 + wr() * .17;
+    parts.push([G.box(s, s, .08), LEAF[Math.min(3, Math.floor(wr() * 2.4 + v * 1.5))], [Math.sin(a) * r, y, Math.cos(a) * r], [0, a, 0]]);
+  }
+  g.add(baked(parts));
+}
+function rust(g, a, b, top, len, at, skip) {                          // 위에서 흘러내린 녹물 자국 (z 를 보는 벽)
+  const parts = [], n = Math.round((b - a) * 2.3);
+  for (let k = 0; k < n; k++) {
+    const x = a + wr() * (b - a), l = len * (.25 + wr() * .75), w = .1 + wr() * .16;
+    if (skip && x > skip[0] && x < skip[1]) continue;
+    parts.push([G.box(w, l, .05), RUST[k % 3], [x, top - l / 2, at]]);
+    if (wr() < .55) parts.push([G.box(w * 2.4, .2, .05), RUST[(k + 1) % 3], [x, top - .1, at + .005]]);
+  }
+  g.add(baked(parts));
+}
+
 function house(p) {
   const g = new THREE.Group(), w = 8, d = 7, h = 4;
   g.add(timberBox(w, h, d));
@@ -67,6 +99,7 @@ function house(p) {
   g.add(B(.9, 2.6, .9, '#a39d90', -2.2, h + .5, -1.2), B(1.1, .25, 1.1, '#6e695f', -2.2, h + 3.1, -1.2));       // 굴뚝
   door(g, 0, d / 2 + .02); win(g, -2.6, 1.5, d / 2 + .02); win(g, 2.6, 1.5, d / 2 + .02);
   flowers(g, -2.6, 1.05, d / 2 + .02); flowers(g, 2.6, 1.05, d / 2 + .02);
+  ivy(g, w / 2, w / 2 - 1, 0, 3.4, d / 2 + .04); ivy(g, d / 2, 0, 0, 3, w / 2 + .04, 'x', 1, .8);
   return { group: g, size: [w, d], labelY: 8.2 };
 }
 
@@ -93,6 +126,8 @@ function cabin(p, c) {
   g.add(B(.9, 2.4, .9, '#8d8478', 2.6, h + .4, -1));
   door(g, 0, d / 2 + .03); win(g, -2.7, 1.5, d / 2 + .03); win(g, 2.7, 1.5, d / 2 + .03);
   g.add(Cyl(.12, .12, 2.2, '#7a5a3c', -5.6, 0, 4.2, 6)); acorn(g, -5.6, 2.9, 4.2, .8);
+  ivy(g, -w / 2, -w / 2 + 1, 0, 3.3, d / 2 + .16); ivy(g, d / 2, -.8, 0, 3.1, -w / 2 - .16, 'x', -1);       // 숲속 오두막: 왼쪽 모서리를 타고 오른 담쟁이
+  ivy(g, w / 2, w / 2 - .7, 0, 1.6, d / 2 + .16, 'z', 1, .7);
   const circles = [[-5.6, 4.2, .4]];
   for (let i = 0; i < 16; i++) {                       // 둘레의 참나무와 떨어진 도토리
     const a = (i / 16) * TAU + c.rnd() * .25, rad = 8.5 + c.rnd() * 7, x = Math.sin(a) * rad, z = Math.cos(a) * rad;
@@ -112,6 +147,7 @@ function school(p) {
   win(g, -3.3, 1.6, d / 2 + .03, 1.8, 1.5); win(g, 3.3, 1.6, d / 2 + .03, 1.8, 1.5);
   flowers(g, -3.3, 1.15, d / 2 + .03, 2); flowers(g, 3.3, 1.15, d / 2 + .03, 2);
   [1, 1.5, 2.2, 3.3, 4.8].forEach((v, i) => g.add(RB(.9, v, .9, '#f2b632', -3 + i * 1.5, h + .5, 0, .15)));   // 지붕 위 막대그래프
+  ivy(g, -w / 2, -w / 2 + .9, 0, 3.8, d / 2 + .05, 'z', 1, .8); ivy(g, d / 2, 1, 0, 3.2, -w / 2 - .05, 'x', -1, .7);
   for (let i = 0; i < 5; i++) g.add(Cyl(.55, .55, .2, '#e2b23a', 3.9, i * .22, d / 2 + 1.3, 14));       // 동전 탑
   for (let i = 0; i < 3; i++) g.add(Cyl(.55, .55, .2, '#e2b23a', 2.7, i * .22, d / 2 + 1.8, 14));
   return { group: g, size: [w, d], circles: [[3.9, d / 2 + 1.3, .6], [2.7, d / 2 + 1.8, .6]], labelY: 11.2 };
@@ -125,6 +161,8 @@ function lab(p) {
   lamp.position.set(3.6, h + 3.7, -2); g.add(lamp);
   g.add(B(2.6, 3, .25, '#3a3d42', 0, 0, d / 2 + .03));
   for (let i = 0; i < 4; i++) g.add(B(.35, .28, .3, '#f2c21a', -1.05 + i * .7, 3.1, d / 2 + .05));
+  rust(g, -w / 2 + .2, w / 2 - .2, 3.7, 1.5, d / 2 + .03, [-1.5, 1.5]); rust(g, -w / 2 + .2, w / 2 - .2, h, .65, d / 2 + .11);      // 오래된 연구실: 띠와 처마 밑으로 흘러내린 녹물
+  ivy(g, -w / 2, -w / 2 + 1.5, 0, 3.4, d / 2 + .04); ivy(g, d / 2, .5, 0, 2.8, -w / 2 - .04, 'x', -1, .8);
   if (locked) { const z = d / 2 + .25; g.add(beam(V(-1.5, .3, z), V(1.5, 2.8, z), .09, '#f2c21a'), beam(V(1.5, .3, z), V(-1.5, 2.8, z), .09, '#f2c21a')); }
   const cans = [[-4.2, d / 2 + 1.2], [-3.1, d / 2 + 1.7]];
   for (const [x, z] of cans) { g.add(Cyl(.5, .5, 1.3, p.color, x, 0, z, 12)); g.add(Cyl(.52, .52, .12, '#f2c21a', x, .85, z, 12)); }
@@ -138,6 +176,7 @@ function observatory(p) {
   g.add(mesh(new THREE.SphereGeometry(4.3, 20, 10, 0, TAU, 0, Math.PI / 2), p.color, 0, 4.2, 0));
   g.add(beam(V(0, 6.4, 1.6), V(0, 9.6, 4.6), .34, '#e6dcc6'));                     // 망원경
   door(g, 0, 4.42, 1.7, 2.7, '#12313a');
+  ivyRound(g, 4.5, 4.26, -.45, -1.9, 3.3); ivyRound(g, 4.5, 4.4, .5, 1.1, 1.4, .7);
   // 움직이는 점이 있는 그래프 조형물
   const f = x => 2.4 + 1.3 * Math.sin(x * 1.3) + .25 * x, pts = [];
   for (let i = 0; i <= 24; i++) { const x = -3 + i * .25; pts.push(V(x, f(x), 0)); }
@@ -160,6 +199,10 @@ function workshop(p) {
     for (let k = 0; k < n; k++) g.add((k + i) % 2 ? beam(V(x, k * L, z), V(x2, (k + 1) * L, z2), .07, '#e8593c') : beam(V(x2, k * L, z2), V(x, (k + 1) * L, z), .07, '#e8593c'));
   }
   g.add(beam(V(0, n * L, 0), V(0, n * L - 4.5, 0), .04, INK)); g.add(B(1.1, 1.1, 1.1, '#d39a1a', 0, n * L - 5.6, 0));   // 매단 추
+  { const parts = [];                                                           // 기둥 밑동과 이음매의 녹
+    for (const [x, z] of corner) { for (let y = .12; y < 1.5; y += .3) if (wr() < .75 - y * .3) parts.push([G.box(.27, .24, .27), RUST[Math.floor(wr() * 3)], [x, y, z]]);
+      for (let k = 1; k < n; k++) if (wr() < .6) parts.push([G.box(.3, .2, .3), RUST[k % 3], [x, k * L - .16, z]]); }
+    g.add(baked(parts)); }
   g.add(B(3, .15, 1.6, WOOD, -4.6, 1, 1.5));
   for (const [x, z] of [[-5.9, .9], [-3.3, .9], [-5.9, 2.1], [-3.3, 2.1]]) g.add(B(.15, 1, .15, WOOD, x, 0, z));
   g.add(mesh(new THREE.TetrahedronGeometry(.6), col, -5.2, 1.55, 1.5), mesh(new THREE.OctahedronGeometry(.5), '#e8593c', -4, 1.65, 1.5));
@@ -715,7 +758,8 @@ function cycloid(p, c) {
 }
 
 /* ───────── 바다 구역: 부두 끝 계단으로 내려가는 바닷속 수족관 ─────────
-   부두(섬 쪽이 +z)와, 멀리 떨어진 곳에 따로 지어 둔 바닷속 공간(유리 터널 → 큰 홀)으로 이루어집니다. c.warp 로 오르내립니다.
+   부두(섬 쪽이 +z)와, 멀리 떨어진 곳에 따로 지어 둔 바닷속 공간(유리 기둥 속 나선 계단 → 유리 터널 → 큰 홀)으로 이루어집니다.
+   오르내릴 때는 돌 우물 속 계단을 걸어 내려가다 화면이 닫히고, 바닷속 유리 기둥의 나선 계단을 두 바퀴 돌아 내려옵니다 (c.ride 의 walk).
    체험 1 「수심과 빛」: 터널을 걸어 내려가면 10m 마다 빛이 절반 (지수함수) — mood.light 로 world.js 가 실제로 어둡게 함
    체험 2 「물고기는 몇 마리?」: 표시해서 풀어 주고 다시 건져, 표시된 비율로 전체 수를 어림 (표본과 추정) */
 function aquarium(p, c) {
@@ -724,21 +768,40 @@ function aquarium(p, c) {
   const glass = o => new THREE.MeshBasicMaterial({ color: GLASS, transparent: true, opacity: .2, depthWrite: false, ...o });
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
   const rnd = (() => { let s = 20261204; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const WZ = -3.2, WR = 1, WSTEP = .24, WA = .7;                                           // 부두의 돌 우물: 가운데 z · 걷는 반지름 · 한 단 높이 · 한 단 각도
+  const SX = -5.4, CZ = TZ0 + .75, SR = 1.25, RISE = .3, NST = 16, NTOP = NST * 2, SH = RISE * NTOP, STOP = SH + 2.7;   // 바닷속 유리 기둥(터널 왼쪽 옆): 한 바퀴 16단씩 두 바퀴, 맨 위는 부두 우물로 이어지는 뚜껑
 
   /* ── 부두 ── */
-  const pier = [[G.box(2.9, .3, 19), DECK, [0, -.11, 11]], [G.box(9.2, .3, 8.7), DECK, [0, -.11, -1.75]]];
+  const pier = [[G.box(2.9, .3, 19), DECK, [0, -.11, 11]], [G.box(2.85, .3, 8.7), DECK, [-3.175, -.11, -1.75]], [G.box(2.85, .3, 8.7), DECK, [3.175, -.11, -1.75]], [G.box(3.5, .3, 1.15), DECK, [0, -.11, -5.525]], [G.box(3.5, .3, 4.05), DECK, [0, -.11, .575]]];   // 가운데는 우물 구멍
   for (let z = 2.2; z < 20.4; z += 1.3) pier.push([G.box(2.9, .31, .07), DARK, [0, -.11, z]]);
-  for (let x = -3.9; x < 4.5; x += 1.3) pier.push([G.box(.07, .31, 8.7), DARK, [x, -.11, -1.75]]);
+  for (let x = -3.9; x < 4.5; x += 1.3) { if (Math.abs(x) > 1.75) pier.push([G.box(.07, .31, 8.7), DARK, [x, -.11, -1.75]]); else pier.push([G.box(.07, .31, 1.15), DARK, [x, -.11, -5.525]], [G.box(.07, .31, 4.05), DARK, [x, -.11, .575]]); }
   for (let z = 3; z < 15; z += 3) for (const x of [-1.5, 1.5]) pier.push([G.cyl(.17, .17, 2.6, 6), DARK, [x, -.9, z]]);
   for (const [x, z] of [[-4.5, -6], [4.5, -6], [-4.5, 2.5], [4.5, 2.5], [-4.5, -1.75], [4.5, -1.75], [0, -6]]) pier.push([G.cyl(.2, .2, 2.9, 6), DARK, [x, -.75, z]]);
   for (const x of [-4.5, 4.5]) pier.push([G.box(.1, .1, 8.5), DARK, [x, .62, -1.75]]);
   pier.push([G.box(3.4, .1, .1), DARK, [-2.8, .62, -6]], [G.box(3.4, .1, .1), DARK, [2.8, .62, -6]]);
-  pier.push([G.cyl(2.5, 2.7, .5, 16), '#8f8a7e', [0, .25, -3.2]], [G.cyl(1.5, 1.5, .52, 14), '#16222e', [0, .25, -3.2]]);       // 내려가는 입구
-  for (let k = 0; k < 4; k++) pier.push([G.box(1.5, .12, .34), '#5fa8c2', [0, .42 - k * .1, -2.2 - k * .36]]);
+  /* 내려가는 입구: 돌 우물(섬 쪽이 트여 있음) 안으로 나선 계단이 돌아 내려감 */
+  for (let k = 1; k < 15; k++) { const f = (k + .5) * TAU / 16; pier.push([G.box(.95, .5, .8), k % 2 ? '#8f8a7e' : '#a39d8f', [Math.sin(f) * 2.15, .25, WZ + Math.cos(f) * 2.15], [0, f, 0]]); }
+  pier.push([new THREE.RingGeometry(1.75, 2.5, 20), '#7d786d', [0, .05, WZ], [-Math.PI / 2, 0, 0]]);
+  for (const f of [-.46, .46]) pier.push([G.box(.26, 1.2, .26), '#3a3d4a', [Math.sin(f) * 2.15, .6, WZ + Math.cos(f) * 2.15]], [G.box(.36, .3, .36), '#ffe9a8', [Math.sin(f) * 2.15, 1.35, WZ + Math.cos(f) * 2.15]]);
+  for (let k = 0; k < 4; k++) { const f = k * WA; pier.push([G.box(1.4, .1, .72), k % 2 ? '#5fa8c2' : '#7cc0d8', [Math.sin(f) * WR, -WSTEP * k - .03, WZ + Math.cos(f) * WR], [0, f - Math.PI / 2, 0]]); }
+  pier.push([G.cyl(.2, .2, 2.7, 8), FRAME, [0, .45, WZ]]);
   for (const x of [-4.5, 4.5]) pier.push([G.cyl(.09, .09, 2.6, 6), '#3a3d4a', [x, 1.9, 2.5]]);
+  for (const [x, z, r] of [...[3, 6, 9, 12].flatMap(z => [[-1.5, z, .19], [1.5, z, .19]]), ...[[-4.5, -6], [4.5, -6], [-4.5, 2.5], [4.5, 2.5], [-4.5, -1.75], [4.5, -1.75], [0, -6]].map(q => [...q, .22])])
+    pier.push([G.cyl(r, r, .5, 6), LEAF[1], [x, -.74, z]], [G.cyl(r + .01, r + .01, .12, 6), LEAF[3], [x, -.46, z]]);                       // 물에 닿는 기둥의 이끼
+  for (let k = 1; k < 15; k++) if (k % 3 !== 1) { const f = (k + .5 + (wr() - .5) * .6) * TAU / 16, r = 2.0 + wr() * .35; pier.push([G.box(.3 + wr() * .3, .07, .28 + wr() * .2), LEAF[1 + k % 3], [Math.sin(f) * r, .53, WZ + Math.cos(f) * r], [0, f, 0]]); }   // 우물 돌 위의 이끼
   g.add(baked(pier));
-  for (const x of [-4.5, 4.5]) add(new THREE.SphereGeometry(.3, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe9a8' }), x, 3.4, 2.5);
-  add(new THREE.SphereGeometry(2.45, 16, 8, 0, TAU, 0, Math.PI / 2), glass({ opacity: .3, side: THREE.DoubleSide }), 0, .5, -3.2);
+  for (const x of [-4.5, 4.5]) { add(new THREE.SphereGeometry(.3, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe9a8' }), x, 3.4, 2.5); const gl = glow('#ffd98a', 2.8, .4); gl.position.set(x, 3.4, 2.5); g.add(gl); }
+  { const gl = glow('#ffd98a', 2.4, .4); gl.position.set(0, 1.95, WZ); g.add(gl); }
+  add(new THREE.SphereGeometry(.24, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe9a8' }), 0, 1.95, WZ);
+  add(new THREE.CylinderGeometry(1.75, 1.75, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#1d2b38', side: THREE.BackSide }), 0, -.45, WZ);      // 우물 안쪽 벽
+  const wellTex = canvasTex(48, 48, (q, w) => {                                                // 우물 바닥: 어둠 속으로 이어지는 계단 (도트)
+    q.fillStyle = '#0b131a'; q.fillRect(0, 0, w, w);
+    for (let k = 4; k < 9; k++) { const u = (k - 4) / 5; q.fillStyle = 'rgb(' + [58, 110, 132].map((v, j) => Math.round(v + ([11, 19, 26][j] - v) * (.25 + u * .75))).join(',') + ')'; q.beginPath(); q.moveTo(w / 2, w / 2); q.arc(w / 2, w / 2, w / 2, Math.PI / 2 - (k + .42) * WA, Math.PI / 2 - (k - .42) * WA); q.closePath(); q.fill(); }
+    q.fillStyle = '#0b131a'; q.beginPath(); q.arc(w / 2, w / 2, 6, 0, TAU); q.fill();
+  });
+  wellTex.magFilter = THREE.NearestFilter;
+  const wellFloor = add(new THREE.CircleGeometry(1.75, 20), new THREE.MeshBasicMaterial({ map: wellTex }), 0, -.9, WZ); wellFloor.rotation.x = -Math.PI / 2;
+  add(new THREE.SphereGeometry(2.45, 16, 8, 0, TAU, 0, Math.PI / 2), glass({ opacity: .14, side: THREE.DoubleSide }), 0, .5, -3.2);
   for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + .8, m = mesh(new THREE.TorusGeometry(2.45, .07, 5, 14, Math.PI), FRAME, 0, .5, -3.2); m.rotation.y = a; g.add(m); }
   const buoys = [[-7.5, 4.5], [7, -3], [-6.5, -9]].map(([x, z]) => { const b = baked([[G.cyl(.5, .6, .7, 10), '#d1493f', [0, 0, 0]], [G.cyl(.42, .5, .35, 10), '#f4efe2', [0, .5, 0]], [G.cyl(.05, .05, .9, 5), '#3a3d4a', [0, 1, 0]]]); b.position.set(x, -.6, z); g.add(b); return b; });
 
@@ -755,13 +818,22 @@ function aquarium(p, c) {
   for (const [x, z] of [[-HW, OZ - HD], [HW, OZ - HD], [-HW, OZ + HD], [HW, OZ + HD], [0, OZ - HD]]) room.push([G.cyl(.2, .24, 6.5, 8), FRAME, [x, .2, z]]);
   for (const x of [-2.3, 2.3]) for (let z = TZ1; z <= TZ0 + 4; z += 6) room.push([G.cyl(.12, .12, 6, 6), FRAME, [x, -3, z]]);
   for (const [x, z] of [[-HW, OZ - HD], [HW, OZ - HD], [-HW, OZ + HD], [HW, OZ + HD], [0, OZ - HD], [-HW, OZ], [HW, OZ]]) room.push([G.cyl(.3, .4, 3, 8), '#31566a', [x, -1.5, z]]);
-  room.push([G.cyl(2, 2.2, .5, 14), '#8f8a7e', [0, .25, TZ0 + 5.6]], [G.cyl(1.2, 1.2, .52, 12), '#f1e7c9', [0, .25, TZ0 + 5.6]]);                 // 올라가는 계단
-  for (let k = 0; k < 4; k++) room.push([G.box(1.3, .14, .36), '#e9dcb6', [0, .55 + k * .24, TZ0 + 5.2 + k * .34]]);
+  /* 물 위에서 내려오는 나선 계단: 터널 옆 유리 기둥 안을 두 바퀴 (아래에서 n 째 단은 앞쪽에서 시작해 한 단에 22.5° 씩 돎). 터널을 가리지 않게 옆에 세움 */
+  room.push([G.cyl(2.1, 2.2, .1, 16), '#8f8a7e', [SX, 0, CZ]], [G.cyl(.28, .28, STOP, 10), FRAME, [SX, STOP / 2, CZ]]);
+  for (let n = 0; n < NTOP; n++) {
+    const f = -(n + .5) * TAU / NST, sx = Math.sin(f), cz = Math.cos(f), y = RISE * (n + .3);
+    room.push([G.box(1.5, .1, .56), n % 2 ? '#e9dcb6' : '#f6edd0', [SX + sx * 1.05, y - .05, CZ + cz * 1.05], [0, f - Math.PI / 2, 0]]);
+    room.push([G.box(.09, .8, .09), FRAME, [SX + sx * 1.76, y + .4, CZ + cz * 1.76]], [G.box(.1, .09, .72), '#5fa8c2', [SX + sx * 1.76, y + .82, CZ + cz * 1.76], [0, f - Math.PI / 2, 0]]);
+  }
+  for (let y = 2.4; y < STOP - 1; y += 2.4) room.push([G.torus(2, .08, 24), FRAME, [SX, y, CZ], [Math.PI / 2, 0, 0]]);
+  room.push([G.torus(2, .14, 24), FRAME, [SX, STOP, CZ], [Math.PI / 2, 0, 0]]);
+  for (let k = 0; k < 4; k++) { const f = Math.PI / 4 + k * Math.PI / 2; room.push([G.cyl(.07, .07, STOP, 5), FRAME, [SX + Math.sin(f) * 2, STOP / 2, CZ + Math.cos(f) * 2]]); }
+  for (const dz of [-.85, .85]) room.push([G.box(1.5, .3, .16), FRAME, [-2.95, -.1, CZ + SR + dz]]);                                            // 기둥과 터널을 잇는 짧은 유리 다리
   for (let d = 10; d <= 40; d += 10) room.push([G.box(4.4, .05, .22), LIME, [0, .03, TZ0 - d * .6]]);                                           // 수심 눈금 (0.6칸 = 1m)
   /* 산호 · 다시마 · 바위 */
   const CORAL = ['#ff7a9c', '#ff9a4d', '#c77dff', '#ffd84a', '#5fd3c4'];
   for (let k = 0; k < 150; k++) {
-    const x = (rnd() - .5) * 96, z = OZ + 12 + (rnd() - .5) * 84, inHall = Math.abs(x) < HW + .6 && Math.abs(z - OZ) < HD + .6, inTun = Math.abs(x) < 2.9 && z > TZ1 - 1 && z < TZ0 + 7;
+    const x = (rnd() - .5) * 96, z = OZ + 12 + (rnd() - .5) * 84, inHall = Math.abs(x) < HW + .6 && Math.abs(z - OZ) < HD + .6, inTun = (Math.abs(x) < 2.9 && z > TZ1 - 1 && z < TZ0 + 7) || Math.hypot(x - SX, z - CZ) < 3.6;
     if (inTun) continue;
     const t = rnd(), s = .6 + rnd() * .9;
     if (t < .4) { const h = (inHall ? 1.2 : 2.5) + rnd() * (inHall ? 1.2 : 4); room.push([G.cone(.28, h, 5), rnd() < .5 ? '#2f9e6b' : '#3fbf7f', [x, -3 + h / 2, z], [rnd() * .16, rnd() * 3, rnd() * .16]]); }
@@ -775,9 +847,18 @@ function aquarium(p, c) {
   const t2 = add(new THREE.PlaneGeometry(HW * 2, HD * 2), glass({ color: '#d9f3ff', opacity: .24 }), 0, 0, OZ); t2.rotation.x = -Math.PI / 2;
   const arch = add(new THREE.CylinderGeometry(2.3, 2.3, TL, 12, 1, true, -Math.PI / 2, Math.PI), glass({ opacity: .1, side: THREE.DoubleSide }), 0, 0, TC); arch.rotation.x = Math.PI / 2;
   for (let z = TZ1; z <= TZ0 + 4; z += 6) { const m = mesh(new THREE.TorusGeometry(2.3, .09, 5, 14, Math.PI), FRAME, 0, 0, z); g.add(m); }
+  add(new THREE.CylinderGeometry(2, 2, STOP, 16, 1, true), glass({ opacity: .1, side: THREE.DoubleSide }), SX, STOP / 2, CZ);      // 계단을 감싼 유리 기둥
+  const hatch = add(new THREE.CircleGeometry(2, 20), new THREE.MeshBasicMaterial({ color: '#9fd4ea' }), SX, STOP, CZ); hatch.rotation.x = -Math.PI / 2;       // 부두 우물로 이어지는 뚜껑
+  const hole = add(new THREE.CircleGeometry(1.2, 16), new THREE.MeshBasicMaterial({ color: '#e9faff' }), SX, STOP + .02, CZ); hole.rotation.x = -Math.PI / 2;      // 물 위에서 비쳐 드는 빛
+  const t3 = add(new THREE.PlaneGeometry(1.5, 1.7), fl, -2.95, 0, CZ + SR); t3.rotation.x = -Math.PI / 2;
   const rail = glass({ opacity: .14 });
   for (const [w, d, x, z] of [[HW * 2, .08, 0, OZ - HD], [.08, HD * 2, -HW, OZ], [.08, HD * 2, HW, OZ], [HW - 2.3, .08, -(HW + 2.3) / 2, OZ + HD], [HW - 2.3, .08, (HW + 2.3) / 2, OZ + HD]]) add(new THREE.BoxGeometry(w, 1.1, d), rail, x, .55, z);
-  for (const [x, z] of [[-HW, OZ - HD], [HW, OZ - HD], [-HW, OZ + HD], [HW, OZ + HD], [0, OZ - HD]]) add(new THREE.SphereGeometry(.42, 10, 8), new THREE.MeshBasicMaterial({ color: '#cff4ff' }), x, 6.9, z);
+  for (const [x, z] of [[-HW, OZ - HD], [HW, OZ - HD], [-HW, OZ + HD], [HW, OZ + HD], [0, OZ - HD]]) { add(new THREE.SphereGeometry(.42, 10, 8), new THREE.MeshBasicMaterial({ color: '#cff4ff' }), x, 6.9, z); const gl = glow('#9fe6ff', 5, .5); gl.position.set(x, 6.9, z); g.add(gl); }
+  { const gl = glow('#dff8ff', 6.5, .45); gl.position.set(SX, STOP + .4, CZ); g.add(gl); }
+  const shafts = [[-10, OZ + 9, 2.4], [8, OZ - 2, 3.2], [-2, OZ + 21, 2], [12, OZ + 19, 2.8], [-14, OZ - 5, 3.4], [5, OZ + 31, 2.2], [-9, OZ + 30, 2.6]].map(([x, z, w], k) => {     // 물 위에서 비스듬히 비쳐 드는 빛줄기
+    const m = add(new THREE.PlaneGeometry(w, 27), new THREE.MeshBasicMaterial({ color: '#bfeaff', transparent: true, opacity: .07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), x, 9.4, z);
+    m.rotation.z = .3; m.userData.k = k; return m;
+  });
   [10, 20, 30, 40].forEach(d => { const t = tag([d + 'm'], '#1c5a70', .7); t.position.set(3.3, .6, TZ0 - d * .6); g.add(t); });
 
   /* ── 바다 생물 ── */
@@ -786,8 +867,8 @@ function aquarium(p, c) {
   const fishGeo = bake([[G.ball(.3, 8, 6), '#ffffff', [0, 0, 0], [0, 0, 0], [1.5, .8, .45]], [G.cone(.26, .42, 4), '#ffffff', [-.56, 0, 0], [0, 0, -Math.PI / 2], [1, 1, .3]]]);
   const fishMat = Mat({ vertexColors: true });
   /* 물고기 떼: 떼마다 큰 원을 그리며 돎 */
-  const SCH = [['#ff9a3d', 0, OZ, 21, 1.6, .11], ['#ffe36a', 6, OZ + 20, 9, 2.6, -.2], ['#6fe0ff', -8, OZ + 24, 7, .8, .26], ['#ff8fb3', 0, OZ, 13.5, 5.2, -.15], ['#dfe9f2', -4, OZ + 4, 26, -1.4, .09], ['#9be37a', 10, OZ - 2, 17, 3.6, .14]];
-  const NS = 96, school = new THREE.InstancedMesh(fishGeo, fishMat, NS), FS = [];
+  const SCH = [['#ff9a3d', 0, OZ, 21, 1.6, .11], ['#ffe36a', 6, OZ + 20, 9, 2.6, -.2], ['#6fe0ff', -8, OZ + 24, 7, .8, .26], ['#ff8fb3', 0, OZ, 13.5, 5.2, -.15], ['#dfe9f2', -4, OZ + 4, 26, -1.4, .09], ['#9be37a', 10, OZ - 2, 17, 3.6, .14], ['#ffd27a', SX, CZ, 5, 4.6, .3], ['#8fe3ff', SX, CZ, 6.6, 8.6, -.22]];
+  const NS = 128, school = new THREE.InstancedMesh(fishGeo, fishMat, NS), FS = [];
   for (let k = 0; k < NS; k++) { const s = k % SCH.length; FS.push([s, rnd() * .5, (rnd() - .5) * 2.6, (rnd() - .5) * 1.6, rnd() * TAU, .7 + rnd() * .5]); school.setColorAt(k, col.set(SCH[s][0])); }
   school.frustumCulled = false; school.castShadow = true; g.add(school);
   /* 고래와 상어: 몸 + 흔들리는 꼬리 */
@@ -805,11 +886,11 @@ function aquarium(p, c) {
   const sharks = [sharkParts(), sharkParts()];
   /* 해파리 · 물방울 */
   const jelGeo = bake([[G.dome(.6, 10), '#ffffff', [0, 0, 0]], ...[0, 1, 2, 3, 4].map(k => [G.cyl(.04, .02, 1.1, 4), '#ffffff', [Math.cos(k * 1.26) * .32, -.55, Math.sin(k * 1.26) * .32]])]);
-  const jels = [[-5.5, OZ + 28, '#ff9ad1'], [5.8, OZ + 22, '#c9a2ff'], [-6.5, OZ + 16, '#9be8ff'], [6.5, OZ + 31, '#ffd0a8'], [-19, OZ + 3, '#ff9ad1'], [19.5, OZ - 4, '#c9a2ff']].map(([x, z, cl], k) => {
-    const m = add(jelGeo, new THREE.MeshBasicMaterial({ color: cl, transparent: true, opacity: .72, depthWrite: false }), x, 2, z); m.userData.k = k; return m;
+  const jels = [[-10.5, OZ + 27, '#ff9ad1'], [5.8, OZ + 22, '#c9a2ff'], [-6.5, OZ + 16, '#9be8ff'], [6.5, OZ + 31, '#ffd0a8'], [-19, OZ + 3, '#ff9ad1'], [19.5, OZ - 4, '#c9a2ff']].map(([x, z, cl], k) => {
+    const m = add(jelGeo, new THREE.MeshBasicMaterial({ color: cl, transparent: true, opacity: .72, depthWrite: false }), x, 2, z); m.userData.k = k; m.add(glow(cl, 3.2, .3)); return m;
   });
   const NB = 34, bub = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.13, 0), new THREE.MeshBasicMaterial({ color: '#d8f6ff', transparent: true, opacity: .7, depthWrite: false }), NB), BB = [];
-  for (let k = 0; k < NB; k++) BB.push([(rnd() - .5) * 50, OZ + 12 + (rnd() - .5) * 60, rnd() * 11, .6 + rnd() * .9]);
+  for (let k = 0; k < NB; k++) { const f = rnd() * TAU, r = 2.5 + rnd() * 3.5; BB.push(k < 12 ? [SX + Math.sin(f) * r, CZ + Math.cos(f) * r, rnd() * 14, .8 + rnd() * 1.2, 14] : [(rnd() - .5) * 50, OZ + 12 + (rnd() - .5) * 60, rnd() * 11, .6 + rnd() * .9, 9]); }
   bub.frustumCulled = false; g.add(bub);
 
   /* ── 체험 1: 수심과 빛 ── */
@@ -867,14 +948,53 @@ function aquarium(p, c) {
   const quizAct = { label: () => (UI.stamped(p.id) ? '문제 다시 풀기' : '도장 문제 풀기'), key: 'Q', cls: 'stamp', run: () => UI.quiz(p.id) };
   const tunnelCard = { place: p, quiz: UI.hasQuiz(p), screen: texL, kicker: '지수함수', title: '수심과 빛', color: '#1c7ed6', text: '10m 내려갈 때마다 빛이 절반으로 줄어요. 터널을 따라 걸으며 주위가 어두워지는 것을 느껴 보세요.', chips: ['10m 마다 1/2', '지수함수'], actions: UI.hasQuiz(p) ? [quizAct] : [] };
   const MOOD = { name: p.name, sub: '유리 터널을 따라 내려가 보세요', music: 'aqua', light: 1 };
+
+  /* ── 계단 오르내리기: 정해 둔 길(조각들)을 따라 캐릭터가 걸어감. 우물 ↔ 유리 기둥 사이는 화면이 동그랗게 닫힌 틈에 건너뜀 ── */
+  const me = [0, .7];                                                                         // 캐릭터가 지금 있는 곳 (이 장소 기준)
+  let stairK = 0;                                                                             // 유리 기둥 계단의 어느 높이인지 (1 = 맨 위) — 위쪽이 더 밝음
+  const part = (dur, pos, start) => ({ dur, pos, start });
+  const lineTo = (a, b) => part(Math.max(.1, Math.hypot(b[0] - a[0], b[1] - a[1]) / 5.5), k => [lerp(a[0], b[0], k), 0, lerp(a[1], b[1], k)]);
+  const wellAt = n => { const f = n * WA; return [Math.sin(f) * WR, n <= 4 ? -WSTEP * n : -WSTEP * 4 - (n - 4) * .6, WZ + Math.cos(f) * WR]; };      // 우물 계단 n 째 단 (4단부터는 어둠 속)
+  const shaftAt = n => { const f = -n * TAU / NST; return [SX + Math.sin(f) * SR, RISE * n, CZ + Math.cos(f) * SR]; };                         // 유리 기둥 계단, 아래에서 n 째 단
+  const stairs = parts => {
+    const end = parts[parts.length - 1].pos(1); parts.push(part(.3, () => end));              // 끝에서 잠깐 서 있음 (아래의 기다림만큼 늦어져도 끝까지 걷도록)
+    let T = 0, i = 0, hd = null, lag = 0; for (const s of parts) { s.t0 = T; T += s.dur; }
+    const fire = s => { if (s.start) { s.start(); s.start = null; } };
+    return c.ride({ walk: true, pace: 2.4, dur: T,
+      at(t0) {
+        let t = t0 - lag; const e0 = parts[i].t0 + parts[i].dur;
+        if (shutting && lag < .25 && t >= e0 && parts[i + 1] && parts[i + 1].cut) { lag += t - e0 + .001; t = e0 - .001; }      // 화면이 다 닫힐 때까지는 건너뛰지 않고 기다림
+        while (i < parts.length - 1 && t >= parts[i].t0 + parts[i].dur) { fire(parts[i]); i++; if (parts[i].cut) hd = null; }
+        const s = parts[i]; fire(s);
+        const k = Math.min(1, Math.max(0, (t - s.t0) / s.dur)), e = k < .95 ? .04 : -.04, a = s.pos(k), b = s.pos(k + e), still = Math.hypot(b[0] - a[0], b[2] - a[2]) < 1e-4, h = still ? hd || 0 : Math.atan2((b[0] - a[0]) * e, (b[2] - a[2]) * e);
+        if (hd == null) hd = h; else { const d = h - hd; hd += Math.atan2(Math.sin(d), Math.cos(d)) * .3; }
+        stairK = a[2] < OZ + 70 ? Math.min(1, Math.max(0, a[1] / SH)) : 0;
+        return [a[0], a[1], a[2], hd, .06, 0];
+      },
+      end() { stairK = 0; shutting = false; } });
+  };
+  let shutting = false;                                                                       // 화면이 동그랗게 닫히는 중
+  const shut = snd => () => { shutting = true; UI.fade(() => { shutting = false; }, snd); };
+  const goDown = () => {
+    const pts = [[me[0], me[1]]];
+    if (me[1] < -.5) { const sx = me[0] < 0 ? -1 : 1; if (Math.abs(me[0]) < 3.2) pts.push([sx * 3.3, me[1]]); pts.push([sx * 3.3, -.2]); }     // 우물 뒤에 서 있었으면 옆으로 돌아 나옴
+    pts.push([0, -.2], [0, WZ + WR]);
+    const parts = pts.slice(1).map((q, k) => lineTo(pts[k], q));
+    parts.push(part(.8, k => wellAt(k * 4)), part(.62, k => wellAt(4 + k * 5), shut('door')),
+      { ...part(4.6, k => shaftAt(NTOP * (1 - k))), cut: true }, lineTo([SX, CZ + SR], [0, CZ + SR]), lineTo([0, CZ + SR], [0, CZ + SR - 1.2]));
+    stairs(parts);
+  };
+  const goUp = () => stairs([lineTo([me[0], me[1]], [0, CZ + SR]), lineTo([0, CZ + SR], [SX, CZ + SR]),
+    part(3.5, k => shaftAt(NTOP * .86 * k)), part(.62, k => shaftAt(NTOP * (.86 + .14 * k)), shut('exit')),
+    { ...part(.5, k => wellAt(9 - 5 * k)), cut: true }, part(.8, k => wellAt(4 - 4 * k)), lineTo([0, WZ + WR], [0, -.2]), lineTo([0, -.2], [0, 1.2])]);
   const api = {
     group: g, pick: false, keep: 6, entry: [0, .7], radius: 4.4, labelAt: [0, 5.2, -3.2], mood: null,
-    circles: [[0, -3.2, 2.5], [0, OZ, TR + .45], [0, TZ0 + 5.8, 2.1], [9.2, OZ - HD + 1.1, 1.3], [5.6, TZ0 - 10, .5]],
+    circles: [[0, WZ, 2.6], [0, OZ, TR + .45], [SX, CZ, 2.1], [9.2, OZ - HD + 1.1, 1.3], [5.6, TZ0 - 10, .5]],
     walks: [[0, .4, 0, 21.2, 1.3], [-4.2, -1.75, 4.2, -1.75, 3.95], [0, TZ0 + 3.6, 0, TZ1 - .5, 1.95], [-HW + .5, OZ, HW - .5, OZ, HD - .5]],
     keepouts: [[0, 19, 4], [0, 23, 4]],
-    actions: [{ label: '수족관으로 내려가기', run: () => c.warp(0, TZ0 + 2.2, Math.PI, 'door') }],
+    actions: [{ label: '계단으로 내려가기', run: goDown }],
     items: [
-      { x: 0, z: TZ0 + 4.4, r: 2.4, kicker: '바닷속 수족관', title: '올라가는 계단', color: '#1c7ed6', text: '계단을 오르면 부두로 돌아가요.', actions: [{ label: '부두로 올라가기', run: () => c.warp(0, 1.2, 0, 'exit') }] },
+      { x: -1.3, z: CZ + SR, r: 2.3, kicker: '바닷속 수족관', title: '올라가는 계단', color: '#1c7ed6', text: '나선 계단을 두 바퀴 오르면 부두로 돌아가요.', actions: [{ label: '계단으로 올라가기', run: goUp }] },
       ...[TZ0 - 3, TZ0 - 10.5, TZ0 - 18].map(z => ({ ...tunnelCard, x: 0, z, r: 4.4 })),
       { x: 0, z: OZ, r: 9.8, screen: texT, kicker: '표본과 추정', title: '큰 수조', color: '#1c7ed6', text: '다 세지 않고도 전체 수를 알 수 있을까요? 표시한 물고기가 다시 건진 것 가운데 몇 마리인지 보고 어림해 보세요.', chips: ['표본', '비례식'],
         actions: [
@@ -891,10 +1011,10 @@ function aquarium(p, c) {
         ] }
     ],
     update(dt, s) {
-      const t = performance.now() / 1000;
+      const t = performance.now() / 1000; me[0] = s.px; me[1] = s.pz;
       if (s.pz > OZ + 70) { api.mood = null; if (s.dist < 60) buoys.forEach((b, k) => { b.position.y = -.62 + Math.sin(t * 1.3 + k * 2) * .09; b.rotation.z = Math.sin(t * .9 + k) * .08; }); return; }
       depth = Math.min(40, Math.max(0, (TZ0 - s.pz) / .6));
-      MOOD.light = .4 + .6 * Math.sqrt(lightAt(depth)); MOOD.sub = depth >= 40 ? '수심 40m · 큰 홀' : '유리 터널을 따라 내려가 보세요'; api.mood = MOOD;
+      MOOD.light = (.4 + .6 * Math.sqrt(lightAt(depth))) * (1 + .3 * stairK); MOOD.sub = depth >= 40 ? '수심 40m · 큰 홀' : '유리 터널을 따라 내려가 보세요'; api.mood = MOOD;
       if (Math.round(depth) !== shownD) { shownD = Math.round(depth); redraw(texL, drawLight); }
       FS.forEach(([si, lag, ox, oy, ph, sc], k) => {
         const S = SCH[si], a = t * S[5] + lag * Math.sign(S[5]) + si, r = S[3] + ox + Math.sin(t * .7 + ph) * .4, dir = Math.sign(S[5]);
@@ -908,8 +1028,9 @@ function aquarium(p, c) {
         sh.o.position.set(Math.cos(a) * r, k ? -1.1 : 1.9, OZ + 2 + Math.sin(a) * r * .72); sh.o.rotation.y = Math.atan2(-Math.cos(a) * .72 * dir, -Math.sin(a) * dir) + Math.sin(t * 3.4 + k) * .1; sh.t.rotation.y = Math.sin(t * 3.4 + k + 1) * .42;
       });
       for (const j of jels) { const k = j.userData.k, u = (t * .22 + k * .37) % 1; j.position.y = .6 + k % 3 + Math.sin(t * .6 + k) * .9; j.scale.set(1 + Math.sin(u * TAU) * .12, 1 - Math.sin(u * TAU) * .14, 1 + Math.sin(u * TAU) * .12); }
-      BB.forEach((b, k) => { b[2] += dt * b[3]; if (b[2] > 9) b[2] = -3; m4.makeTranslation(b[0] + Math.sin(t * 1.4 + k) * .2, b[2], b[1]); bub.setMatrixAt(k, m4); });
+      BB.forEach((b, k) => { b[2] += dt * b[3]; if (b[2] > b[4]) b[2] = -3; m4.makeTranslation(b[0] + Math.sin(t * 1.4 + k) * .2, b[2], b[1]); bub.setMatrixAt(k, m4); });
       bub.instanceMatrix.needsUpdate = true;
+      for (const m of shafts) m.material.opacity = .055 + .035 * Math.sin(t * .45 + m.userData.k * 1.9);
       if (sampT > 0) { sampT -= dt; if (sampT <= 0) samp.fill(0); }
       for (let k = 0; k < N; k++) {
         const f = TF[k], a = f[2] + t * f[3], up = samp[k] && sampT > 0 ? Math.min(1, (2.6 - sampT) * 3, sampT * 3) : 0;

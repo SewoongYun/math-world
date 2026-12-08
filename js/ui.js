@@ -246,11 +246,11 @@
       $('qStampName').textContent = qz.p.name;
       $('qMsg').textContent = fresh ? '정답! 도장 쾅 · 도토리 +' + REWARD + (n.stamps === n.stampsAll ? ' · 모든 섬의 도장을 모았어요!' : ' (도장 ' + n.stamps + '/' + n.stampsAll + ')') : '정답!';
       $('qWhy').innerHTML = UI.math(qz.q.why || '');
-      SFX.play(fresh ? 'stamp' : 'right');
+      SFX.play(fresh ? 'stamp' : 'right'); qz.mood = fresh ? 'heart' : 'smile';
       qz.finale = fresh && n.stamps === n.stampsAll;
       next.textContent = qz.finale ? '수료증 받으러 가기' : '계속 여행하기'; next.dataset.go = 'close';
     } else {
-      res.classList.add('bad'); SFX.play('wrong');
+      res.classList.add('bad'); SFX.play('wrong'); qz.mood = 'drop';
       $('qMsg').textContent = '아쉬워요, 다시 생각해 볼까요?';
       $('qWhy').innerHTML = UI.math(qz.q.hint || '체험을 한 번 더 해 보고 다시 도전해 보세요.');
       next.textContent = qz.order.length > 1 ? '다른 문제로 다시 도전' : '다시 풀기'; next.dataset.go = 'next';
@@ -260,6 +260,7 @@
   function closeQuiz() {
     if (!qz) return;
     if (qz.finale) setTimeout(() => UI.finale(), 350);
+    if (qz.mood && UI.onEmote) UI.onEmote(qz.mood);                    // 문제를 풀고 돌아오면 캐릭터가 기뻐하거나 땀을 흘림
     qz = null; quizEl.hidden = true; quizEl.setAttribute('aria-hidden', 'true');
     if (UI.onPause) UI.onPause(false);
     if (UI.onStamp) UI.onStamp();
