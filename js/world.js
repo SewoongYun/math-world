@@ -1,7 +1,8 @@
 /* 수학 섬 여행 — 섬·다리·걷기·카메라·지도·도토리
    화면은 작게 그린 뒤 크게 키워서 픽셀 아트처럼 보이게 합니다 (점이 또렷한 저해상도 + 외곽선 + 색 단계).
    섬과 장소와 책은 data/world.js, 건물은 places.js, 캐릭터는 critter.js, 바닥 무늬는 tex.js 에서 옵니다. */
-import { THREE, TAU, lerp, clamp, Mat, mesh, B, RB, S, Cyl, beam, V, label, tag, mulberry32, bake, G } from './kit.js';
+import { THREE, TAU, lerp, clamp, Mat, mesh, B, RB, S, Cyl, beam, V, label, tag, mulberry32, bake, G, LIGHT, glow } from './kit.js';
+import { lantern, bulbs } from './build.js';
 import { builders } from './places.js';
 import { makeCritter, CRITTERS } from './critter.js';
 import { TEX } from './tex.js';
@@ -166,6 +167,43 @@ async function main() {
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshBasicMaterial({ color: '#3f93ad', map: TEX.sea, transparent: true, opacity: .8 }));
   sea.rotation.x = -Math.PI / 2; sea.position.y = SEA_Y; sea.renderOrder = 1; scene.add(sea);
 
+  /* ── 하루의 때: 낮 → 저녁 → 밤 ──
+     오른쪽 위 단추로 바꾸고(이 기기에 기억), 고른 적이 없으면 실제 시각을 따름. 햇빛·하늘빛·바다 색이 천천히 바뀌고, 어두울수록 창과 등불이 밝아짐 */
+  const TOD = {
+    day:   { name: '낮',   mark: '☀', sky: SE.sky,    ground: SE.ground, sun: SE.sun,    hemi: 1.5,  sunI: 2.7, bg: '#2d6f8e', sea: '#3f93ad', bed: '#1d5670', glow: 1,   fly: 0 },
+    dusk:  { name: '저녁', mark: '◐', sky: '#cdc4ee', ground: '#6a6aa2', sun: '#ffc6a2', hemi: 1.3, sunI: 1.4, bg: '#3b4c7c', sea: '#6c7fb2', bed: '#33406e', glow: 1.9, fly: .5 },
+    night: { name: '밤',   mark: '☾', sky: '#7a8ce6', ground: '#262d58', sun: '#aab9ff', hemi: 1,    sunI: .9,  bg: '#101d3a', sea: '#21457a', bed: '#0e2148', glow: 2.6, fly: 1 }
+  };
+  const TKEY = 'math-world-time', TCOL = ['sky', 'ground', 'sun', 'bg', 'sea', 'bed'], TNUM = ['hemi', 'sunI', 'glow', 'fly'], todC = new THREE.Color();
+  let todName = 'day';
+  try { const s = localStorage.getItem(TKEY), h = new Date().getHours(); todName = TOD[s] ? s : h >= 20 || h < 6 ? 'night' : h >= 17 ? 'dusk' : 'day'; } catch (e) {}
+  const todNow = {}; for (const k of TCOL) todNow[k] = new THREE.Color(TOD[todName][k]); for (const k of TNUM) todNow[k] = TOD[todName][k];
+  const todShow = () => { const b = $('todBtn'); if (b) b.textContent = TOD[todName].mark + ' ' + TOD[todName].name; };
+  const setTod = (name, keep) => { if (!TOD[name]) return; todName = name; todShow(); if (keep) try { localStorage.setItem(TKEY, name); } catch (e) {} };
+  if ($('todBtn')) $('todBtn').addEventListener('click', () => { const o = ['day', 'dusk', 'night']; setTod(o[(o.indexOf(todName) + 1) % 3], true); UI.toast(todName === 'day' ? '해가 높이 떴어요' : todName === 'dusk' ? '노을이 지고 불이 하나둘 켜져요' : '밤이 되었어요. 창마다 불빛이 환해요'); });
+  todShow();
+  function todStep(dt, under) {
+    const T = TOD[todName], k = 1 - Math.exp(-dt * 1.3);
+    for (const key of TCOL) todNow[key].lerp(todC.set(T[key]), k);
+    for (const key of TNUM) todNow[key] += (T[key] - todNow[key]) * k;
+    const g = under ? 1 : todNow.glow;                      // 바닷속에서는 불빛을 그대로
+    if (Math.abs(g - LIGHT.k) > .01) { LIGHT.k = g; for (const m of LIGHT.list) m.opacity = m.userData.night ? m.userData.base * clamp((g - 1) / 1.6, 0, 1) : Math.min(1, m.userData.base * g); }
+  }
+  /* 밤에 떠다니는 반딧불이 (겨울에는 쉼) */
+  const flies = SN !== 'winter' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? (() => {
+    const N = coarse ? 16 : 28, im = new THREE.InstancedMesh(new THREE.BoxGeometry(.14, .14, .14), new THREE.MeshBasicMaterial({ color: '#eaff8a', toneMapped: false }), N), fm = new THREE.Matrix4(), ph = [];
+    im.frustumCulled = false; im.visible = false; scene.add(im);
+    for (let k = 0; k < N; k++) ph.push([Math.random() * TAU, Math.random() * TAU, 5 + Math.random() * 12, .6 + Math.random() * 2.2, .2 + Math.random() * .3]);
+    return (t, cx, cz, amount) => {
+      im.visible = amount > .05; if (!im.visible) return;
+      for (let k = 0; k < N; k++) {
+        const f = ph[k], a = f[0] + t * f[4] * (k % 2 ? 1 : -1), on = Math.sin(t * 1.7 + f[1]) > .25 - amount * .5 ? 1 : 0, s = on * (k / N < amount ? 1 : 0);
+        fm.makeScale(s, s, s); fm.setPosition(cx + Math.cos(a) * f[2], f[3] + Math.sin(t * .9 + f[1]) * .5, cz + Math.sin(a) * f[2] * .8); im.setMatrixAt(k, fm);
+      }
+      im.instanceMatrix.needsUpdate = true;
+    };
+  })() : null;
+
   /* ── 다리 ── */
   for (const b of BR) {
     const g = new THREE.Group(); g.position.set(b.p0[0], 0, b.p0[1]); g.rotation.y = -Math.atan2(b.uz, b.ux); scene.add(g);
@@ -179,10 +217,15 @@ async function main() {
         for (let k = 0; k < n; k++) g.add(beam(V(k * seg, .15, z), V((k + .5) * seg, 3, z), .08, c), beam(V((k + .5) * seg, 3, z), V((k + 1) * seg, .15, z), .08, c));
       }
       for (let k = 0; k < n; k++) g.add(beam(V((k + .5) * seg, 3, -1.8), V((k + .5) * seg, 3, 1.8), .07, c));
+      for (let k = 0; k < n; k += 2) lantern(g, (k + .5) * seg, 2.42, 0, '#8fe0ff', 1.1, .22);          // 가로대에 매단 등불
     } else {
       const n = Math.max(2, Math.round(L / 3.4)), seg = L / n;
       for (const z of [-1.8, 1.8]) {
-        for (let k = 0; k <= n; k++) g.add(Cyl(.16, .18, 1.35, '#7a4f2c', k * seg, 0, z, 6), S(.2, '#f2b632', k * seg, 1.42, z));
+        for (let k = 0; k <= n; k++) {
+          const lampHere = k % 4 === (z > 0 ? 0 : 2);       // 난간 등불은 양쪽에 엇갈려서
+          g.add(Cyl(.16, .18, lampHere ? 2.05 : 1.35, '#7a4f2c', k * seg, 0, z, 6));
+          if (lampHere) lantern(g, k * seg, 2.3, z, '#ffd27a', 1.15); else g.add(S(.2, '#f2b632', k * seg, 1.42, z));
+        }
         g.add(beam(V(0, 1.05, z), V(L, 1.05, z), .06, '#f3e3c0'));
       }
     }
@@ -214,11 +257,15 @@ async function main() {
   const sgGeo = new THREE.ExtrudeGeometry(sg, { depth: .7, bevelEnabled: false }); sgGeo.translate(-1.5, 0, -.35);
   const sigma = mesh(sgGeo, '#c8f54a', HOME.x, 1.05, HOME.z); scene.add(sigma);
   circles.push([HOME.x, HOME.z, 2.9]);
-  for (const [x, z] of [[7.6, 7.6], [-7.6, 7.6], [7.6, -7.6], [-7.6, -7.6]]) {
-    scene.add(Cyl(.12, .16, 3.2, '#3a3d4a', HOME.x + x, 0, HOME.z + z, 6), B(.6, .12, .6, '#3a3d4a', HOME.x + x, 3.2, HOME.z + z));
-    const bulb = new THREE.Mesh(new THREE.BoxGeometry(.5, .6, .5), new THREE.MeshBasicMaterial({ color: '#ffe9a8' })); bulb.position.set(HOME.x + x, 3.62, HOME.z + z); scene.add(bulb);
-    circles.push([HOME.x + x, HOME.z + z, .3]);
-  }
+  const PL = [[7.6, 7.6], [-7.6, 7.6], [-7.6, -7.6], [7.6, -7.6]];
+  PL.forEach(([x, z], k) => {                               // 가로등 넷과 그 사이에 늘어뜨린 줄 전구
+    const X = HOME.x + x, Z = HOME.z + z, nx = PL[(k + 1) % 4];
+    scene.add(Cyl(.12, .16, 3.5, '#3a3d4a', X, 0, Z, 6), Cyl(.3, .36, .32, '#3a3d4a', X, 0, Z, 8), B(.9, .1, .1, '#3a3d4a', X, 3.1, Z), B(.1, .1, .9, '#3a3d4a', X, 3.1, Z));
+    lantern(scene, X, 3.9, Z, '#ffe9a8', 2);
+    if (k) bulbs(scene, [X, 3.45, Z], [HOME.x + nx[0], 3.45, HOME.z + nx[1]], 11, 1.15);      // 앞쪽(남쪽) 줄은 걷는 모습을 가려서 뺌
+    circles.push([X, Z, .3]);
+  });
+  { const s = glow('#c8f54a', 8, .13); s.position.set(HOME.x, 3.2, HOME.z + .5); scene.add(s); }      // Σ 조형물의 은은한 빛
 
   /* 빈 땅인지 (나무·도토리를 놓을 때) */
   function free(x, z, m) {
@@ -238,10 +285,10 @@ async function main() {
   const warpTo = (w, h, yaw, snd) => { if (riding) return; UI.fade(() => { seat = null; target = null; marker.visible = false; pl.x = w[0]; pl.z = w[1]; pl.y = 0; pl.vy = 0; pl.heading = h; cam.yaw = yaw; look.set(pl.x, 1.2, pl.z); }, snd); };
   let seat = null, wave = 0;                                // 앉아 있는 동안: { x, z, y(앉은 높이), h(보는 방향), ox, oz(일어설 자리), it } · 손 흔드는 시간
   const lmSeats = [];
-  const sitDown = s => { if (riding || mapOn || seat || pl.y > 0) return; seat = { ...s, sx: pl.x, sz: pl.z, t: 0, k: 0, out: null }; idle = 0; target = null; marker.visible = false; if (s.y) SFX.play('jump'); };
+  const sitDown = s => { if (riding || mapOn || seat || pl.y > 0) return; seat = { ...s, sx: pl.x, sz: pl.z, t: 0, k: 0, out: null }; idle = 0; target = null; marker.visible = false; if (s.y) { SFX.play('jump'); UI.did('rest'); } };
   const standUp = () => { if (seat && seat.out == null) seat.out = 0; };
   const sitHere = () => { if (seat) standUp(); else sitDown({ x: pl.x, z: pl.z, y: 0, h: pl.heading, ox: pl.x, oz: pl.z, it: null }); };
-  const doWave = () => { if (riding || mapOn || !started()) return; wave = 1.5; SFX.play('talk'); emote(null, 'note'); for (const n of npcs) if (Math.hypot(n.x - pl.x, n.z - pl.z) < 7) { n.wave = 1.5; emote(n, 'heart', 1.7); } };
+  const doWave = () => { if (riding || mapOn || !started()) return; wave = 1.5; SFX.play('talk'); emote(null, 'note'); for (const n of npcs) if (Math.hypot(n.x - pl.x, n.z - pl.z) < 7) { n.wave = 1.5; emote(n, 'heart', 1.7); UI.did('hello', Math.round(n.x) + ',' + Math.round(n.z)); } };
   let riding = null;                                        // 체험물이 캐릭터를 태우고 있는 동안 (미끄럼틀): { dur, at(t), end(), t, world, rot }
   const startRide = (spec, world, rot) => { if (riding || mapOn) return false; seat = null; riding = { ...spec, t: 0, world, rot }; if (!spec.walk) emote(null, 'bang', 1.1); target = null; marker.visible = false; renderPrompt(); return true; };
   const stopRide = cut => { const r = riding; if (!r) return; riding = null; pl.y = 0; pl.vy = 0; if (r.end) r.end(!!cut); renderPrompt(); };
@@ -467,6 +514,7 @@ async function main() {
     inst(bake([[G.box(.85, .85, .85), '#c08d52', [0, .425, 0]], [G.box(.9, .1, .9), '#8a6238', [0, .06, 0]], [G.box(.9, .1, .9), '#8a6238', [0, .8, 0]], [G.box(.1, .86, .9), '#8a6238', [-.4, .425, 0]], [G.box(.1, .86, .9), '#8a6238', [.4, .425, 0]]]), crates, { vary: .03 });
     inst(bake([[G.cyl(.3, .22, .36, 8), '#b8643c', [0, .18, 0]], [G.ico(.3, 1), '#4f9a45', [0, .5, 0]], [G.ico(.1, 0), '#ff7a9c', [.14, .7, .1]], [G.ico(.1, 0), '#ffd84a', [-.15, .68, 0]], [G.ico(.1, 0), '#ffffff', [.02, .74, -.14]]]), pots, { vary: 0 });
   }
+  UI.acornAll = acorns.length;                             // 도전 과제 '도토리 수집가'가 세는 수
   const acB = new THREE.InstancedMesh(new THREE.SphereGeometry(.34, 10, 8).scale(1, 1.2, 1), Mat({ color: '#e0a04a' }), acorns.length);
   const acC = new THREE.InstancedMesh(new THREE.SphereGeometry(.38, 10, 6, 0, TAU, 0, Math.PI * .5).translate(0, .1, 0), Mat({ color: '#7a4a25' }), acorns.length);
   for (const im of [acB, acC]) { im.castShadow = true; im.frustumCulled = false; scene.add(im); }
@@ -508,6 +556,12 @@ async function main() {
     else if (id === 'grad') { hatG.add(Cyl(.4, .46, .28, '#22232b', 0, .02, 0, 14)); const top = RB(1.15, .08, 1.15, '#22232b', 0, .3, 0, .03); top.rotation.y = .5; hatG.add(top, S(.07, '#f2b632', 0, .42, 0), B(.05, .42, .05, '#f2b632', .5, -.05, .3)); }
     else if (id === 'explorer') { hatG.add(Cyl(.86, .86, .07, '#e0bf85', 0, .02, 0, 20), S(.5, '#e0bf85', 0, .08, 0, 1, .75, 1), Cyl(.51, .51, .12, '#9a6238', 0, .1, 0, 20)); }
     else if (id === 'crown') { hatG.add(Cyl(.42, .38, .3, '#f2b632', 0, .08, 0, 16)); for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; hatG.add(mesh(new THREE.ConeGeometry(.12, .3, 6), '#f2b632', Math.cos(a) * .36, .52, Math.sin(a) * .36), S(.06, '#e8593c', Math.cos(a) * .4, .24, Math.sin(a) * .4)); } }
+    else if (id === 'wizard') { hatG.add(Cyl(.8, .8, .06, '#4a3fa8', 0, .02, 0, 18), mesh(new THREE.ConeGeometry(.46, 1.05, 12), '#4a3fa8', 0, .58, 0), Cyl(.47, .47, .12, '#f2b632', 0, .08, 0, 16), S(.09, '#ffe07a', 0, 1.12, 0)); }
+    else if (id === 'star') { hatG.add(Cyl(.47, .47, .1, '#e8593c', 0, .02, 0, 16), B(.05, .22, .05, '#f2b632', 0, .1, .3), mesh(new THREE.OctahedronGeometry(.26), '#ffe07a', 0, .5, .3)); }
+    else if (id === 'laurel') {
+      const ring = mesh(new THREE.TorusGeometry(.46, .05, 5, 18), '#d39a1a', 0, .06, 0); ring.rotation.x = Math.PI / 2; hatG.add(ring);
+      for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, lf = mesh(new THREE.ConeGeometry(.1, .36, 5), k % 2 ? '#f2b632' : '#ffd65a', Math.cos(a) * .47, .2, Math.sin(a) * .47); lf.rotation.set(Math.sin(a) * .5, 0, -Math.cos(a) * .5); hatG.add(lf); }
+    }
     hatG.traverse(o => { if (o.isMesh) o.receiveShadow = false; });
     ghostify(C.kid);
   }
@@ -749,6 +803,7 @@ async function main() {
     if (moodNow) { SFX.theme(moodNow.music); if (lastIsl !== moodNow.name && started()) { UI.banner(moodNow.name, moodNow.sub); lastIsl = moodNow.name; } }
     else if (insideNow || i) SFX.theme(insideNow ? 'library' : i.music || i.theme);      // 섬마다, 도서관 안에서는 또 다른 배경음 (다리 위에서는 치던 곡 그대로)
     if (i && i !== lastIsl && started()) {
+      if (lastIsl && todName === 'night') UI.did('night');
       const here = W.places.filter(p => UI.hasQuiz(p) && islandAt(p.at[0], p.at[1]) === i);
       UI.banner(i.name, i === HOME ? SE.name + ' · 여행이 시작되는 곳' : here.length ? '도장 ' + here.filter(p => UI.stamped(p.id)).length + ' / ' + here.length : i === HOME ? '여행이 시작되는 곳' : '곧 새 체험이 생겨요');
       lastIsl = i;
@@ -998,11 +1053,17 @@ async function main() {
     }
     if (!!watch !== watching) { watching = !!watch; renderPrompt(); }
     insideNow = inside;
-    if (mood || moodNow) {                                    // 바닷속: 깊이에 따라 어두워지고 푸르스름해짐
-      const L = mood ? mood.light : 1;
-      hemi.color.set(mood ? '#8fd0ff' : SE.sky); hemi.groundColor.set(mood ? '#0e3a57' : SE.ground); sun.color.set(mood ? '#bfe4ff' : SE.sun);
-      hemi.intensity = 1.5 * (mood ? .3 + .7 * L : 1); sun.intensity = 2.7 * L; sea.visible = !mood; scene.background.set(mood ? '#0d3550' : '#2d6f8e');
+    todStep(dt, !!mood);
+    if (mood) {                                               // 바닷속: 깊이에 따라 어두워지고 푸르스름해짐
+      const L = mood.light;
+      hemi.color.set('#8fd0ff'); hemi.groundColor.set('#0e3a57'); sun.color.set('#bfe4ff');
+      hemi.intensity = 1.5 * (.3 + .7 * L); sun.intensity = 2.7 * L; scene.background.set('#0d3550');
+    } else {                                                  // 땅 위: 하루의 때를 따름
+      hemi.color.copy(todNow.sky); hemi.groundColor.copy(todNow.ground); sun.color.copy(todNow.sun);
+      hemi.intensity = todNow.hemi; sun.intensity = todNow.sunI; scene.background.copy(todNow.bg); sea.material.color.copy(todNow.sea); seabed.material.color.copy(todNow.bed);
     }
+    sea.visible = !mood;
+    if (flies) flies(time, pl.x, pl.z, mood || inside ? 0 : todNow.fly);
     moodNow = mood;
     if ((hudT -= dt) <= 0) { hudT = .25; hud(); }
     if ((miniT -= dt) <= 0) { miniT = .12; drawMini(); }
@@ -1059,7 +1120,7 @@ async function main() {
   update(0); draw();
   requestAnimationFrame(frame);
   /* 점검용: 콘솔에서 __world.travel('library'), __world.tick(60) 처럼 씁니다 */
-  window.__world = { seat: () => seat, sitHere, doWave, pl, cam, built, items, acorns, marks, travel, setMap, click, setChar, tick(n = 30) { for (let i = 0; i < n; i++) update(1 / 30); draw(); } };
+  window.__world = { setTod, tod: () => todName, seat: () => seat, sitHere, doWave, pl, cam, built, items, acorns, marks, travel, setMap, click, setChar, tick(n = 30) { for (let i = 0; i < n; i++) update(1 / 30); draw(); } };
 
   UI.ready();
   /* 바로가기: #/place/장소id · #/book/책id */

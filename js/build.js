@@ -181,6 +181,34 @@ export function bulbs(g, a, b, n = 7, sag = .5, colors = ['#ffd27a', '#ff8f6b', 
   g.add(baked(wire), lit(on));
 }
 
+/* ── 깃발 장대 ── 장대에 건 세로 깃발 (c1 바탕, c2 무늬). o: y(밑 높이) · h · len · side(깃발이 걸리는 쪽) · ry · lamp(등불 색, false 면 없음) */
+export function banner(g, x, z, c1, c2, o = {}) {
+  const h = o.h || 3.6, len = o.len || 1.8, sd = o.side || 1, k = new THREE.Group(), cy = h - .32 - len / 2, cx = sd * .58;
+  k.position.set(x, o.y || 0, z); k.rotation.y = o.ry || 0; g.add(k);
+  const parts = [[G.cyl(.07, .1, h, 6), DARK, [0, h / 2, 0]], [G.cyl(.2, .25, .22, 8), '#8f8a7e', [0, .11, 0]], [G.box(1.15, .08, .08), DARK, [sd * .5, h - .26, 0]], [G.ball(.1, 6, 5), c2, [0, h + .06, 0]],
+    [G.box(.84, len, .05), c1, [cx, cy, 0]], [G.box(.84, .15, .07), c2, [cx, cy + len / 2 - .24, 0]], [G.box(.84, .15, .07), c2, [cx, cy - len / 2 + .2, 0]], [G.box(.32, .32, .07), c2, [cx, cy, 0], [0, 0, Math.PI / 4]]];
+  if (WINTER) parts.push([G.box(1.15, .08, .14), SNOW, [sd * .5, h - .19, 0]]);
+  k.add(baked(parts));
+  if (o.lamp !== false) lantern(k, 0, h + .38, 0, o.lamp || '#ffd27a', .95);
+  return k;
+}
+/* ── 아치 문 ── 길 위에 세우는 문: 기둥 둘 + 들보 + 꼭대기 간판 + 줄 전구 + 기둥 등불 */
+export function arch(g, x, z, w, h, color, icon, o = {}) {
+  const k = new THREE.Group(), parts = [], dk = shade(color, -.18);
+  k.position.set(x, 0, z); k.rotation.y = o.ry || 0; g.add(k);
+  for (const s of [-1, 1]) {
+    parts.push([G.box(.34, h, .34), color, [s * w / 2, h / 2, 0]], [G.box(.58, .3, .58), dk, [s * w / 2, .15, 0]], [G.box(.5, .14, .5), dk, [s * w / 2, h + .07, 0]]);
+    parts.push(rod([s * w / 2, h - 1.95, 0], [s * (w / 2 - 1.05), h - .95, 0], .07, dk));
+  }
+  parts.push([G.box(w + 1.3, .3, .4), color, [0, h - .35, 0]], [G.box(w + .5, .2, .3), dk, [0, h - .95, 0]]);
+  if (WINTER) parts.push([G.box(w + 1.3, .12, .46), SNOW, [0, h - .14, 0]]);
+  k.add(baked(parts));
+  if (icon) sign(k, 0, h + .58, 0, icon, { w: o.sw || 1.4, tilt: 0 });
+  bulbs(k, [-w / 2, h - 1.05, .22], [w / 2, h - 1.05, .22], o.n || 7, .5, o.colors);
+  for (const s of [-1, 1]) lantern(k, s * w / 2, h + .4, 0, o.lamp || '#ffd27a', 1.1);
+  return k;
+}
+
 /* ── 굴뚝과 연기 ── 돌려주는 함수에 흐른 시간을 넣으면 연기가 피어오름 */
 const BRICK = ptex(8, 8, g => { g.fillStyle = '#d9c4a5'; g.fillRect(0, 0, 8, 8); [['#b5654a', 0, 0, 3, 3], ['#a85840', 4, 0, 4, 3], ['#c0705a', 0, 4, 1, 3], ['#b5654a', 2, 4, 5, 3]].forEach(([c, x, y, w, h]) => { g.fillStyle = c; g.fillRect(x, y, w, h); }); });
 const STONE = ptex(8, 8, g => { g.fillStyle = '#6e695f'; g.fillRect(0, 0, 8, 8); [['#a39d90', 0, 0, 4, 3], ['#8f8a7e', 5, 0, 3, 3], ['#b3ad9f', 0, 4, 2, 3], ['#9a9488', 3, 4, 5, 3]].forEach(([c, x, y, w, h]) => { g.fillStyle = c; g.fillRect(x, y, w, h); }); });

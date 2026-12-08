@@ -2,9 +2,9 @@
    모든 건물은 문이 남쪽(+z)을 보도록 만들고, world.js 가 자리(at)·방향(rot)에 맞춰 놓습니다.
    돌려주는 값: group(모양) · size/circle/boxes/circles(부딪히는 곳) · entry(문 앞) · items(가까이 가면 뜨는 것)
                · actions(카드 단추) · update(매 순간) */
-import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat, baked, bake, G, glow } from './kit.js';
+import { THREE, RoundedBoxGeometry, TAU, lerp, FONT, SERIF, INK, M, shade, mesh, B, RB, Cyl, beam, V, gable, oak, canvasTex, redraw, wrap, label, tag, board, mathText, mathWidth, Mat, baked, bake, G, glow, LIGHT } from './kit.js';
 import { TEX } from './tex.js';
-import { WINTER, lit, rod, face, litWin, doorway, awning, sign, lantern, bulbs, chimney, smoker, tiles, roofParts, roof, dormer, skylight, wallBox, logTex, panelTex, roundTex, labRoofTex, woodpile, planter, acUnit, tank } from './build.js';
+import { WINTER, lit, rod, face, litWin, doorway, awning, sign, lantern, bulbs, banner, arch, chimney, smoker, tiles, roofParts, roof, dormer, skylight, wallBox, logTex, panelTex, roundTex, labRoofTex, woodpile, planter, acUnit, tank } from './build.js';
 import { makeCritter } from './critter.js';
 
 const UI = window.UI, W = window.WORLD;
@@ -140,8 +140,21 @@ function cabin(p, c) {
     t.position.set(x, 0, z); g.add(t); circles.push([x, z, .5]);
     if (i % 2 === 0) acorn(g, x + 1.2 * s, .16, z + 1.3 * s, .3);
   }
+  // 더 화려하게: 길 위의 아치 문, 박공을 따라 두른 줄 전구, 지붕 위에서 도는 바람개비
+  arch(g, 0, d / 2 + 4.7, 4.6, 3.7, '#8a5a34', 'acorn'); circles.push([-2.3, d / 2 + 4.7, .35], [2.3, d / 2 + 4.7, .35]);
+  for (const sx of [-1, 1]) bulbs(g, [sx * (w / 2 + .8), h + .05, d / 2 + .62], [0, h + 3.05, d / 2 + .62], 6, .2);
+  const vane = new THREE.Group(); vane.position.set(0, h + 3.1, -1.2); g.add(vane);
+  vane.add(baked([[G.cyl(.05, .05, 1.5, 5), '#3a3340', [0, .75, 0]], [G.box(1.5, .08, .08), '#3a3340', [0, 1.35, 0]], [G.cone(.2, .42, 4), '#d39a1a', [.85, 1.35, 0], [0, 0, -Math.PI / 2]], [G.box(.42, .36, .06), '#d39a1a', [-.7, 1.35, 0]], [G.ball(.14, 6, 5), '#d39a1a', [0, 1.56, 0]]]));
   let t = 0;
-  return { group: g, size: [w, d], circles, boxes: [[w / 2, -1.6, w / 2 + 1.15, 2]], labelY: 9, update(dt) { t += dt; smoke(t); } };
+  return { group: g, size: [w, d], circles, boxes: [[w / 2, -1.6, w / 2 + 1.15, 2]], labelY: 9, update(dt) { t += dt; smoke(t); vane.rotation.y = Math.sin(t * .5) * 1.2 + Math.sin(t * 1.7) * .25; } };
+}
+
+/* 톱니바퀴 (작업장 탑에서 맞물려 돎) */
+function gear(r, color, teeth = 8) {
+  const k = new THREE.Group(), parts = [[G.torus(r, r * .16, 20), color, [0, 0, 0]], [G.cyl(r * .28, r * .28, .16, 8), color, [0, 0, 0], [Math.PI / 2, 0, 0]]];
+  for (let i = 0; i < teeth; i++) { const a = i / teeth * TAU; parts.push([G.box(r * .34, r * .32, .14), color, [Math.cos(a) * r * 1.16, Math.sin(a) * r * 1.16, 0], [0, 0, a + Math.PI / 2]]); }
+  for (let i = 0; i < 2; i++) parts.push([G.box(r * 1.9, r * .16, .1), color, [0, 0, 0], [0, 0, i * Math.PI / 2 + .4]]);
+  k.add(baked(parts)); return k;
 }
 
 /* 투자 교실: 줄무늬 차양을 두른 가게, 옥상 마당에는 오르는 막대그래프와 파라솔, 다락채 */
@@ -186,8 +199,14 @@ function school(p) {
   ivy(g, -w / 2, -w / 2 + .9, 0, 3.6, d / 2 + .05, 'z', 1, .8); ivy(g, d / 2, 2.5, 0, 3.2, -w / 2 - .05, 'x', -1, .7);
   for (let i = 0; i < 5; i++) g.add(Cyl(.55, .55, .2, '#e2b23a', 3.9, i * .22, d / 2 + 1.3, 14));       // 동전 탑
   for (let i = 0; i < 3; i++) g.add(Cyl(.55, .55, .2, '#e2b23a', 2.7, i * .22, d / 2 + 1.8, 14));
+  // 더 화려하게: 옥상 네 귀의 깃발, 다락채 위에서 도는 큰 동전, 문 옆 입간판
+  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) banner(g, sx * (w / 2 + .28), sz * (d / 2 + .28), col, '#f2b632', { y: y0 + .3, h: 2.7, len: 1.3, side: -sx, lamp: false });
+  const coin = new THREE.Group(); coin.position.set(ux, y0 + uh + 3.95, uz); g.add(coin, Cyl(.07, .07, 1.4, '#3a3340', ux, y0 + uh + 1.8, uz, 6));
+  coin.add(baked([[G.cyl(.85, .85, .16, 18), '#f2b632', [0, 0, 0], [Math.PI / 2, 0, 0]], [G.torus(.85, .08, 18), '#b07d0c', [0, 0, 0]], [G.cyl(.5, .5, .22, 14), '#ffd65a', [0, 0, 0], [Math.PI / 2, 0, 0]], [G.box(.14, .62, .28), '#b07d0c', [0, 0, 0]]]));
+  coin.add(glow('#ffd27a', 2.8, .3));
+  sign(g, -3.5, 1.05, d / 2 + 1.6, 'coin', { w: 1.1, legs: .5, tilt: -.2 });
   let t = 0;
-  return { group: g, size: [w, d], circles: [[3.9, d / 2 + 1.3, .6], [2.7, d / 2 + 1.8, .6]], labelY: 12.6, update(dt) { t += dt; smoke(t); } };
+  return { group: g, size: [w, d], circles: [[3.9, d / 2 + 1.3, .6], [2.7, d / 2 + 1.8, .6], [-3.5, d / 2 + 1.6, .45]], labelY: 13.7, update(dt) { t += dt; smoke(t); coin.rotation.y = t * 1.5; } };
 }
 
 /* 오래된 연구실: 철판 벽에 초록빛 둥근 창, 옥상에는 물탱크·녹슨 실외기·빛나는 천창·김 나는 배기통 */
@@ -218,8 +237,14 @@ function lab(p) {
   g.add(lit([[G.cyl(.62, .62, .03, 10), '#7be06a', [-4.7, .03, d / 2 + 2.4]], [G.cyl(.3, .3, .04, 8), '#c8ffa0', [-4.6, .03, d / 2 + 2.3]]]));      // 통에서 샌 초록 웅덩이
   { const gl = glow('#a6f06a', 2.6, .26); gl.position.set(-4.7, .4, d / 2 + 2.4); g.add(gl); }
   g.add(baked(parts));
+  // 더 화려하게: 옥상에서 도는 접시 안테나, 처마를 두른 초록 네온, 길가의 경고 깃발
+  const dish = new THREE.Group(); dish.position.set(-.7, ry, 1); g.add(dish, Cyl(.3, .4, .5, '#5a5f66', -.7, ry, 1, 8));
+  dish.add(baked([[G.cyl(.08, .08, .9, 6), ST, [0, .9, 0]], [G.cone(.95, .45, 12), '#cfd6dc', [0, 1.5, .25], [-2.2, 0, 0]], rod([0, 1.5, .25], [0, 1.91, .82], .03, '#5a5f66')]), lit([[G.ball(.1, 6, 5), '#a6f06a', [0, 1.93, .85]]]));
+  g.add(lit([[G.box(w - .8, .1, .1), '#a6f06a', [0, h + .42, d / 2 + .3]], [G.box(.1, .1, d - .8), '#a6f06a', [-w / 2 - .3, h + .42, 0]], [G.box(.1, .1, d - .8), '#a6f06a', [w / 2 + .3, h + .42, 0]]]));
+  for (const x of [-3.6, 0, 3.6]) { const gl = glow('#a6f06a', 2.2, .2); gl.position.set(x, h + .42, d / 2 + .4); g.add(gl); }
+  for (const sx of [-1, 1]) banner(g, sx * 2.7, d / 2 + 3, '#f2c21a', '#2b2536', { side: sx, lamp: '#c8ffa0' });
   let t = 0;
-  return { group: g, size: [w, d], circles: cans.map(([x, z]) => [x, z, .6]), labelY: 10.4, update(dt) { t += dt; lamp.visible = lampG.visible = (t % 1.4) < .7; fume(t); } };
+  return { group: g, size: [w, d], circles: cans.map(([x, z]) => [x, z, .6]).concat([[-2.7, d / 2 + 3, .3], [2.7, d / 2 + 3, .3]]), labelY: 10.4, update(dt) { t += dt; lamp.visible = lampG.visible = (t % 1.4) < .7; fume(t); dish.rotation.y = t * .7; } };
 }
 
 /* 관측소: 갈빗대 두른 둥근 지붕이 열려 망원경이 나오고, 난간 두른 전망대와 곁탑, 둥근 창이 빙 둘러 있음 */
@@ -256,6 +281,17 @@ function observatory(p) {
   for (const a of [aT, aT + 1.5]) litWin(face(g, tx + Math.sin(a) * 1.56, tz + Math.cos(a) * 1.56, a), 0, 2.1, .7, 1, { ...arch, glow: 1.9 });
   on.push([new THREE.OctahedronGeometry(.26), '#ffe07a', [tx, 6.3, tz]]); parts.push([G.box(.07, .4, .07), RAIL, [tx, 6, tz]]);
   if (WINTER) parts.push([G.cone(.95, 1.05, 12), '#ffffff', [tx, 5.42, tz]]);
+  for (let k = 0; k < 20; k++) {                                                     // 난간 위의 별빛 전구
+    const a = k * TAU / 20, c = ['#ffe07a', '#bfe9ff'][k % 2], q = [Math.sin(a) * 4.68, H + 1.2, Math.cos(a) * 4.68]; on.push([G.box(.16, .16, .16), c, q]);
+    if (k % 4 === 2) { const gl = glow(c, 1.3, .32); gl.position.set(q[0], q[1], q[2]); g.add(gl); }
+  }
+  for (const sa of [-.62, .62]) banner(g, Math.sin(sa) * 4.72, Math.cos(sa) * 4.72, '#1d3557', '#ffe07a', { y: H + .2, h: 2.9, len: 1.5, side: sa < 0 ? -1 : 1, lamp: false });
+  const orbs = [];                                                                   // 꼭대기 별 둘레를 도는 행성 고리
+  for (const [r, ax, az, c, sp] of [[1.15, 1.1, .3, '#8fe0ff', 1.6], [1.75, 1.75, -.35, '#ff8f6b', -1]]) {
+    const ring = new THREE.Group(), spin = new THREE.Group(); ring.position.set(0, D0 + R + .8, 0); ring.rotation.set(ax, 0, az); g.add(ring); ring.add(spin, baked([[G.torus(r, .035, 28), '#d39a1a', [0, 0, 0]]]));
+    spin.add(lit([[G.ball(.17, 8, 6), c, [r, 0, 0]]])); { const gl = glow(c, 1.3, .4); gl.position.set(r, 0, 0); spin.add(gl); }
+    orbs.push([spin, sp]);
+  }
   ivyRound(g, 4.5, 4.26, -.45, -1.9, 3.3); ivyRound(g, 4.5, 4.4, .5, 1.1, 1.4, .7);
   for (const s of [-1, 1]) { parts.push([G.cyl(.09, .11, 2.4, 6), RAIL, [s * 2.05, 1.2, 6.4]], [G.box(.5, .08, .08), RAIL, [s * 1.85, 2.42, 6.4]]); lantern(g, s * 1.7, 2.05, 6.4, '#ffd27a', .9, .1); }      // 길가 등불
   g.add(baked(parts), lit(on));
@@ -268,7 +304,7 @@ function observatory(p) {
   let t = 0;
   return {
     group: g, circle: 4.9, boxes: [[4.6, 2.2, 11.4, 2.8]], circles: [[tx, tz, 1.9], [-2.05, 6.4, .3], [2.05, 6.4, .3]], entry: [0, 7.2], labelY: 11.6,
-    update(dt) { t += dt * .6; const x = 3 * Math.sin(t); dot.position.set(8 + x, fx(x), 2.5); }
+    update(dt) { t += dt * .6; const x = 3 * Math.sin(t); dot.position.set(8 + x, fx(x), 2.5); for (const [m, v] of orbs) m.rotation.z = t * v; }
   };
 }
 
@@ -302,7 +338,21 @@ function workshop(p) {
   parts.push([G.box(.12, 2.7, .12), WOOD, [4.6, 1.35, 1.6]]);
   bulbs(g, [-s, 2 * L, s], [-6.2, 3.05, .52], 6, .5); bulbs(g, [s, 2 * L, s], [4.6, 2.7, 1.6], 6, .5);
   g.add(baked(parts));
-  return { group: g, circle: 2.6, boxes: [[-6.3, .3, -2.3, 2.4]], circles: [[4.6, 1.6, .3]], entry: [2.6, -4], labelY: 13.9 };
+  // 더 화려하게: 탑에서 맞물려 도는 톱니바퀴, 가로대마다 단 전구
+  const gears = [];
+  for (const sz of [-1, 1]) {
+    const a = gear(1, '#f2c21a'), b = gear(.75, '#e8593c', 6); a.position.set(.55, 10.2, sz * (s + .16)); b.position.set(-1.25, 10.65, sz * (s + .16)); g.add(a, b);
+    gears.push([a, .6 * sz], [b, -.8 * sz]);
+  }
+  { const on = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, z] = corner[i], [x2, z2] = corner[(i + 1) % 4];
+      for (let j = 1; j <= 3; j++) for (const lv of [1, 2, 3]) on.push([G.box(.18, .2, .18), ['#ffd27a', '#8fe0ff', '#ff8f6b', '#c8f54a'][(j + lv) % 4], [lerp(x, x2, j / 4), lv * L - .2, lerp(z, z2, j / 4)]]);
+      const gl = glow('#ffd27a', 1.6, .3); gl.position.set((x + x2) / 2, L - .2, (z + z2) / 2); g.add(gl);
+    }
+    g.add(lit(on)); }
+  let t = 0;
+  return { group: g, circle: 2.6, boxes: [[-6.3, .3, -2.3, 2.4]], circles: [[4.6, 1.6, .3]], entry: [2.6, -4], labelY: 13.9, update(dt) { t += dt; for (const [m, v] of gears) m.rotation.z = t * v; } };
 }
 
 /* ───────── 도서관 ───────── */
@@ -430,17 +480,18 @@ function library(p, c) {
     const fix = m => cutMats.includes(m) ? m : (m = m.clone(), m.transparent = true, cutMats.push(m), m);
     o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
   });
+  for (const z of [17, 20.6]) for (const sx of [-1, 1]) banner(g, sx * 3.1, z, '#27406b', '#f2c868', { side: sx, h: 3.9, len: 2 });      // 길을 따라 선 깃발
   let cutT = 1;
   return {
     group: g, items, entry: [0, 14.5], labelY: 13, keep: 24,
     boxes: [[-15, -9.3, 15, -7.05], [-15.2, -9, -14.3, 9], [14.3, -9, 15.2, 9], [-15, 8.3, -3, 9.1], [3, 8.3, 15, 9.1], [-11.8, 2, -7.2, 4.4], [7.2, 2, 11.8, 4.4]],
-    circles: [[0, -1.6, 1.05], [-11, 10.9, .7], [-5, 10.9, .7], [5, 10.9, .7], [11, 10.9, .7], [-5.6, 13.4, .6], [5.6, 13.4, .6]],
+    circles: [[0, -1.6, 1.05], [-11, 10.9, .7], [-5, 10.9, .7], [5, 10.9, .7], [11, 10.9, .7], [-5.6, 13.4, .6], [5.6, 13.4, .6], [-3.1, 17, .3], [3.1, 17, .3], [-3.1, 20.6, .3], [3.1, 20.6, .3]],
     update(dt, s) {
       const inside = Math.abs(s.px) < 15.5 && s.pz > -9.5 && s.pz < 13.2;
       cutT += ((inside ? 0 : 1) - cutT) * Math.min(1, dt * 7);
       cut.visible = cutT > .03; bookTags.visible = cutT < .4;
       for (const m of cutMats) { m.opacity = cutT; m.transparent = cutT < .98; }
-      for (const q of cutGlows) q[0].opacity = q[1] * cutT;
+      for (const q of cutGlows) q[0].opacity = Math.min(1, q[1] * LIGHT.k) * cutT;
       for (const l of lifts) {
         const t = Math.min(1, dt * 10), m = l.mesh;
         m.position.y = lerp(m.position.y, l.on ? 2.12 : 1.84, t); m.position.z = lerp(m.position.z, l.on ? -7.1 : -7.5, t);
@@ -469,6 +520,17 @@ function galton(p) {
     mk.position.set((k - 5) * sp, y0, -.1); mk.visible = false; marks.push(mk); g.add(mk);
   }
   g.add(Cyl(1.15, .22, .9, '#d39a1a', 0, 8.85, 0, 4));
+  {                                                         // 놀이공원 간판처럼: 테두리 전구 · 꼭대기 별 · 기둥 등불
+    const mq = [], mc = ['#ffd27a', '#ff8f6b', '#8fe0ff', '#c8f54a'];
+    for (let k = 0; k <= 16; k++) {
+      const x = -5 + k * .625; mq.push([G.box(.2, .2, .14), mc[k % 4], [x, 9.95, .2]]);
+      if (k % 4 === 0) { const s = glow(mc[k % 4], 1.3, .34); s.position.set(x, 9.95, .3); g.add(s); }
+    }
+    for (let k = 1; k <= 12; k++) for (const sx of [-1, 1]) mq.push([G.box(.2, .2, .14), mc[(k + (sx > 0 ? 2 : 0)) % 4], [sx * 5, 9.95 - k * .7, .2]]);
+    g.add(lit(mq), B(3.4, .5, .5, WOOD, 0, 10.1, -.2), B(2.2, .45, .5, WOOD, 0, 10.6, -.2));
+    sign(g, 0, 11.72, -.1, 'star', { w: 1.3, tilt: 0 });
+    lantern(g, -5, 10.45, -.2, '#ffd27a', 1.4); lantern(g, 5, 10.45, -.2, '#ffd27a', 1.4);
+  }
   const MAX = 64, balls = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 10, 8), M('#fff3c4'), MAX);
   balls.frustumCulled = false; g.add(balls);
   const zero = new THREE.Matrix4().makeScale(0, 0, 0), BIN = [1, 10, 45, 120, 210, 252, 210, 120, 45, 10, 1];
@@ -501,7 +563,7 @@ function galton(p) {
     }
   }
   return {
-    group: g, screen: tex, boxes: [[-5.3, -.9, 5.3, .5]], circles: [[8, .8, 1.2]], entry: [0, 5.2], radius: 6.5, labelY: 10.5, keep: 12,
+    group: g, screen: tex, boxes: [[-5.3, -.9, 5.3, .5]], circles: [[8, .8, 1.2]], entry: [0, 5.2], radius: 6.5, labelY: 13, keep: 12,
     actions: [
       { label: '구슬 200개 쏟기', run: () => { queue += 200; } },
       { label: '비우기', run: () => { counts = new Array(11).fill(0); total = 0; queue = 0; active = []; layout(); dirty = true; } }
@@ -568,6 +630,12 @@ function dice(p) {
   };
   const tex = canvasTex(640, 370, drawSign);
   g.add(signBoard(5.4, 3.12, tex, 0, 3.3, -3.4));
+  for (const sx of [-1, 1]) {                               // 점수판 양옆의 장대와 줄 전구
+    g.add(Cyl(.1, .14, 5.6, '#5e4230', sx * 3.9, 0, -3.45, 6), Cyl(.09, .12, 2.2, '#5e4230', sx * 4.9, 0, 3, 6));
+    lantern(g, sx * 3.9, 5.95, -3.45, '#ffd27a', 1.25); lantern(g, sx * 4.9, 2.45, 3, '#ffd27a', 1.1);
+    bulbs(g, [sx * 3.9, 5.5, -3.45], [sx * 4.9, 2.15, 3], 7, .7);
+  }
+  bulbs(g, [-3.9, 5.55, -3.45], [3.9, 5.55, -3.45], 9, .5);
 
   function record(v) {
     nRoll++; if (v === 6) six++;
@@ -575,7 +643,7 @@ function dice(p) {
     if (hist.length > 800) { hist = hist.filter((_, i) => i % 2 === 1); step *= 2; }
   }
   return {
-    group: g, screen: tex, circles: [[0, 0, 2.1]], boxes: [[-3, -3.75, 3, -3.15]], entry: [0, 4.4], radius: 5.5, labelAt: [0, 5.2, -3.4], keep: 9,
+    group: g, screen: tex, circles: [[0, 0, 2.1], [-3.9, -3.45, .3], [3.9, -3.45, .3], [-4.9, 3, .3], [4.9, 3, .3]], boxes: [[-3, -3.75, 3, -3.15]], entry: [0, 4.4], radius: 5.5, labelAt: [0, 6.4, -3.4], keep: 9,
     actions: [{ label: '100번 한꺼번에 던지기', run: () => { for (let i = 0; i < 100; i++) record(1 + Math.floor(Math.random() * 6)); redraw(tex, drawSign); } }],
     update(dt, s) {
       if (!rolling) {
@@ -629,6 +697,11 @@ function interest(p) {
   };
   const tex = canvasTex(640, 372, drawSign);
   g.add(signBoard(5.2, 3.02, tex, 19.5, 3.1, -7.6, .22));
+  for (const x of [12, 4, -4, -12]) for (const z of [-2.5, 2.5]) {      // 기둥 길을 따라 놓은 돌등
+    g.add(B(.5, .34, .5, '#8f8a7e', x, 0, z), B(.34, .3, .34, '#a9a498', x, .34, z));
+    lantern(g, x, .88, z, z < 0 ? '#ffd27a' : '#9fd0ff', 1.1);
+    boxes.push([x - .3, z - .3, x + .3, z + .3]);
+  }
 
   function apply() {
     const r = rates[ri], nd = Math.min(N - 1, Math.ceil(Math.log(2) / Math.log(1 + r) - 1e-9));
