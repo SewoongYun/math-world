@@ -9,7 +9,7 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const FONT = '"Pretendard Variable", Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
 export const SERIF = '"Noto Serif KR", "Nanum Myeongjo", Batang, serif';
-export const INK = '#26242e';
+export const INK = '#3d2f2e';
 
 /* 늘 같은 섬이 나오도록, 정해진 씨앗으로 뽑는 난수 */
 export function mulberry32(a) {

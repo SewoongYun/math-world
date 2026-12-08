@@ -48,21 +48,28 @@
 
   /* ── 틀 그림: 모서리가 둥근 도트 상자의 윤곽·윗줄 빛·아랫단(lip)·그림자(sh)만 3배로 그려 CSS 변수로 넘김.
         가운데는 비워 두어서, 바탕색은 CSS 가 정함(index.html 의 border-image 가 씀) ── */
-  const boxImg = (line, lip, sh) => {
+  const boxImg = (line, lip, sh, round) => {
     const S = 3, Wd = 9, Hs = 9 + lip, c = document.createElement('canvas'); c.width = Wd * S; c.height = (Hs + sh) * S;
     const q = c.getContext('2d');
-    const at = (x, y) => { const dx = Math.min(x, Wd - 1 - x), dy = Math.min(y, Hs - 1 - y); return dx + dy < 2 ? 0 : (!dx || !dy || dx + dy === 2) ? 1 : 2; };   // 0 바깥 · 1 윤곽 · 2 안
+    const out = (x, y) => { if (x < 0 || y < 0 || x >= Wd || y >= Hs) return true; const dx = Math.min(x, Wd - 1 - x), dy = Math.min(y, Hs - 1 - y); return dx + dy < 2 || (!!round && dx + dy === 2 && dx !== 1); };   // round: 모서리를 한 점 더 둥글게
+    const at = (x, y) => out(x, y) ? 0 : out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1) ? 1 : 2;   // 0 바깥 · 1 윤곽 · 2 안
     for (let y = 0; y < Hs + sh; y++) for (let x = 0; x < Wd; x++) {
       const k = y < Hs ? at(x, y) : 0;
-      const col = k === 1 ? line : k === 2 ? (y === 1 ? 'rgba(255,255,255,.42)' : y >= Hs - 1 - lip ? 'rgba(96,58,36,.25)' : '') : (sh && y >= sh && at(x, y - sh) ? 'rgba(74,50,40,.26)' : '');
+      let col = '';
+      if (k === 1) col = line;
+      else if (k === 2) col = y >= Hs - 1 - lip ? 'rgba(120,74,44,.3)' : at(x, y - 1) === 1 ? 'rgba(255,255,255,.46)' : at(x - 1, y) === 1 || at(x + 1, y) === 1 ? 'rgba(255,255,255,.2)' : '';   // 아랫단 · 윗줄 빛 · 옆줄 빛
+      else if (sh && at(x, y - sh)) col = 'rgba(74,50,40,.24)';
       if (col) { q.fillStyle = col; q.fillRect(x * S, y * S, S, S); }
     }
     return 'url(' + c.toDataURL() + ')';
   };
   {
-    const rs = document.documentElement.style, LINE = '#7c5644', LINE2 = '#4f3b36';
-    rs.setProperty('--f0', boxImg(LINE, 0, 0)); rs.setProperty('--f1', boxImg(LINE, 1, 0)); rs.setProperty('--f2', boxImg(LINE, 2, 0));
-    rs.setProperty('--fs', boxImg(LINE, 2, 2)); rs.setProperty('--fsd', boxImg(LINE2, 2, 2)); rs.setProperty('--c0', boxImg('#c9a077', 0, 0));
+    const rs = document.documentElement.style, LINE = '#9f7155', LINE2 = '#5d463f', OLIVE = '#6f8440';
+    const put = (k, ...a) => rs.setProperty(k, boxImg(...a));
+    put('--f0', LINE, 0, 0); put('--f1', LINE, 1, 0); put('--f2', LINE, 2, 0, 1);            // 갈색 윤곽: 아랫단 0 · 1 · 2칸
+    put('--fs', LINE, 2, 2, 1); put('--fsd', LINE2, 2, 2, 1); put('--fd0', LINE2, 0, 0);       // 창(그림자까지) · 어두운 창 · 어두운 딱지
+    put('--g0', OLIVE, 0, 0); put('--g1', OLIVE, 1, 0); put('--g2', OLIVE, 2, 0, 1);         // 연두 단추의 풀빛 윤곽
+    put('--c0', '#cfa77e', 0, 0);                                                            // 연한 윤곽 카드
   }
 
   /* ── 도트 그림 (이모지처럼 단추 앞에 붙이는 11×11 그림). HTML 에서는 data-ic="이름", 코드에서는 UI.setIc(단추, 이름, 글) ── */

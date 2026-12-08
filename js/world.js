@@ -245,15 +245,15 @@ async function main() {
       const gx = b.a.open ? b.gate : L - b.gate, wx = b.p0[0] + b.ux * gx, wz = b.p0[1] + b.uz * gx;
       for (const z of [-1.75, 1.75]) g.add(Cyl(.2, .22, 1.7, '#5e4230', gx, 0, z, 6));
       g.add(B(.22, .3, 3.6, '#d1493f', gx, 1.15, 0), B(.22, .3, 3.6, '#f4efe2', gx, .6, 0), B(.14, .8, 1.9, '#b58449', gx, 1.55, 0));
-      const t = tag([b.shut.name, '준비 중'], '#6a7480'); t.position.set(wx, 3.4, wz); scene.add(t);
+      const t = tag([b.shut.name, '준비 중'], '#8c7b72'); t.position.set(wx, 3.4, wz); scene.add(t);
       const sx = b.a.open ? b.gate - 1.6 : L - b.gate + 1.6;
-      gates.push({ x: b.p0[0] + b.ux * sx, z: b.p0[1] + b.uz * sx, r: 3, kicker: '준비 중', title: b.shut.name, text: '아직 문을 열지 않은 섬이에요. 곧 새로운 체험이 생겨요!', color: '#6a7480', actions: [] });
+      gates.push({ x: b.p0[0] + b.ux * sx, z: b.p0[1] + b.uz * sx, r: 3, kicker: '준비 중', title: b.shut.name, text: '아직 문을 열지 않은 섬이에요. 곧 새로운 체험이 생겨요!', color: '#8c7b72', actions: [] });
     }
     if (b.a === HOME) {
       SEGS.push([[HOME.x + b.ux * 10.5, HOME.z + b.uz * 10.5], b.p0]);                    // 광장에서 다리까지
       const post = [HOME.x + b.ux * 15 - b.uz * 3.2, HOME.z + b.uz * 15 + b.ux * 3.2];   // 다리 앞 길잡이 팻말
       scene.add(Cyl(.1, .12, 2.3, '#7a4f2c', post[0], 0, post[1], 6), B(1.7, .5, .12, '#b58449', post[0], 1.7, post[1]));
-      const t = tag(['→ ' + b.b.name + (b.b.open ? '' : ' (준비 중)')], b.b.open ? '#3a2a22' : '#6a7480'); t.position.set(post[0], 2.5, post[1]); scene.add(t); circles.push([post[0], post[1], .3]);
+      const t = tag(['→ ' + b.b.name + (b.b.open ? '' : ' (준비 중)')], b.b.open ? '#3a2a22' : '#8c7b72'); t.position.set(post[0], 2.5, post[1]); scene.add(t); circles.push([post[0], post[1], .3]);
     }
   }
   for (const line of W.roads || []) for (let k = 0; k + 1 < line.length; k++) SEGS.push([line[k], line[k + 1]]);
@@ -404,7 +404,7 @@ async function main() {
   const GCOL = { '공통': '#3d7a4a', '일반': '#2f6f9f', '진로': '#7a55a8', '융합': '#b8642f' };
   for (const i of ISL) {
     const gp = i.group || '';
-    const t = i.open ? tag(gp ? [gp, i.name] : [i.name], GCOL[gp.slice(0, 2)] || '#54382f') : tag([i.name, (gp ? gp.split(' · ')[0] + ' · ' : '') + '준비 중'], '#6a7480');
+    const t = i.open ? tag(gp ? [gp, i.name] : [i.name], GCOL[gp.slice(0, 2)] || '#54382f') : tag([i.name, (gp ? gp.split(' · ')[0] + ' · ' : '') + '준비 중'], '#8c7b72');
     t.position.set(i.x, 1, i.z + i.r - 1); t.userData.mapOnly = true; t.userData.isl = i.open ? 1 : 2; scene.add(t);
   }
 
@@ -707,10 +707,10 @@ async function main() {
     if (h.kind === 'plate') { el.className = 'wl plate'; el.style.setProperty('--c', h.color); el.innerHTML = '<i></i><span>' + (h.sub ? '<small>' + esc(h.sub) + '</small>' : '') + '<b>' + esc(h.title) + '</b></span>'; }
     else if (o.userData.cls) { el.className = 'wl tag ' + o.userData.cls; el.style.setProperty('--c', h.color); el.innerHTML = h.lines.map(esc).join('<br>'); }
     else if (o.userData.isl) {                              // 섬 이름표: 좁은 화면의 지도에서는 작은 줄(과목 묶음 · 준비 중)을 감춤
-      el.className = 'wl tag isl'; el.style.background = h.color;
+      el.className = 'wl tag isl'; el.style.setProperty('--c', h.color);
       el.innerHTML = h.lines.map((l, k) => h.lines.length > 1 && (k === 0) === (o.userData.isl === 1) ? '<small>' + esc(l) + '</small>' : '<b>' + esc(l) + '</b>').join('');
     }
-    else { el.className = 'wl tag'; el.style.background = h.color; el.innerHTML = h.lines.map(esc).join('<br>'); }
+    else { el.className = 'wl tag'; el.style.setProperty('--c', h.color); el.innerHTML = h.lines.map(esc).join('<br>'); }
     el.style.display = 'none'; layer.appendChild(el);
     tags.push({ o, el, on: false, off: 0, offx: 0, x: 0, y: 0, pri: !!o.userData.pri, mapOnly: !!o.userData.mapOnly, wide: !!o.userData.wide, place: o.userData.place });
   });
@@ -831,9 +831,9 @@ async function main() {
   const mx = x => (x - (MC[0] - HX)) / (2 * HX) * MW, mz = z => (z - (MC[1] - HZ)) / (2 * HZ) * MH;
   const miniBase = document.createElement('canvas'); miniBase.width = MW; miniBase.height = MH;
   {
-    const g = miniBase.getContext('2d'); g.fillStyle = '#2d6f8e'; g.fillRect(0, 0, MW, MH);
+    const g = miniBase.getContext('2d'); g.fillStyle = '#4a9bb5'; g.fillRect(0, 0, MW, MH);
     const poly = (i, rf, c) => { g.fillStyle = c; g.beginPath(); for (let k = 0; k <= 48; k++) { const a = k / 48 * TAU, r = rf(a); g.lineTo(mx(i.x + Math.cos(a) * r), mz(i.z + Math.sin(a) * r)); } g.fill(); };
-    for (const i of ISL) poly(i, a => i.sR(a) + 1.5, '#7fc0cf');
+    for (const i of ISL) poly(i, a => i.sR(a) + 1.5, '#8fd0d8');
     for (const i of ISL) poly(i, i.sR, '#e6d6a4');
     g.strokeStyle = '#a8763f'; g.lineWidth = 2; for (const b of BR) { g.beginPath(); g.moveTo(mx(b.p0[0]), mz(b.p0[1])); g.lineTo(mx(b.p1[0]), mz(b.p1[1])); g.stroke(); }
     for (const i of ISL) poly(i, i.gR, i.T.grass);
@@ -845,11 +845,11 @@ async function main() {
     mg.drawImage(miniBase, 0, 0);
     for (const id in built) {
       const q = built[id], x = Math.round(mx(q.p.at[0])), y = Math.round(mz(q.p.at[1])), got = UI.stamped(id);
-      mg.fillStyle = '#211d2b'; mg.fillRect(x - 3, y - 3, 6, 6); mg.fillStyle = got ? '#ffd84a' : q.p.color; mg.fillRect(x - 2, y - 2, 4, 4);
+      mg.fillStyle = '#54382f'; mg.fillRect(x - 3, y - 3, 6, 6); mg.fillStyle = got ? '#ffd84a' : q.p.color; mg.fillRect(x - 2, y - 2, 4, 4);
       if (quest === q && time % .8 < .4) { mg.strokeStyle = '#ffffff'; mg.lineWidth = 1; mg.strokeRect(x - 4.5, y - 4.5, 9, 9); }
     }
     const x = Math.round(mx(pl.x)), y = Math.round(mz(pl.z));
-    mg.fillStyle = '#211d2b'; mg.fillRect(x - 2, y - 2, 5, 5); mg.fillStyle = '#ffffff'; mg.fillRect(x - 1, y - 1, 3, 3);
+    mg.fillStyle = '#54382f'; mg.fillRect(x - 2, y - 2, 5, 5); mg.fillStyle = '#ffffff'; mg.fillRect(x - 1, y - 1, 3, 3);
     mg.fillStyle = '#d1493f'; mg.fillRect(x, y, 1, 1); mg.fillRect(x + Math.round(Math.sin(pl.heading) * 3), y + Math.round(Math.cos(pl.heading) * 3), 1, 1);
   }
   /* 지금 있는 섬과 다음 목표 (아직 도장을 받지 않은 가장 가까운 장소) */
