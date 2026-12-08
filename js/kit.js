@@ -172,7 +172,7 @@ export const label = (title, sub, color = INK) => anchor({ kind: 'plate', title,
 export const tag = (lines, color = '#6d5dfc') => anchor({ kind: 'tag', lines, color });
 /* 불빛 번짐: 등불 둘레에 겹쳐 그리는 둥근 빛 (낮은 해상도에서 점묘로 번져 보임) */
 let glowTex = null;
-export const LIGHT = { k: 1, list: [] };            // k: 지금의 불빛 세기 (낮 1, 밤에는 더 밝게). world.js 가 바꿈
+export const LIGHT = { k: 1, list: [], lite: false };      // lite: 「가볍게 보기」— 번지는 불빛을 끔            // k: 지금의 불빛 세기 (낮 1, 밤에는 더 밝게). world.js 가 바꿈
 export function glow(color, size = 3, opacity = .5) {
   if (!glowTex) glowTex = canvasTex(32, 32, (g, w) => { const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.35, 'rgba(255,255,255,.42)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }));

@@ -491,7 +491,7 @@ function library(p, c) {
       cutT += ((inside ? 0 : 1) - cutT) * Math.min(1, dt * 7);
       cut.visible = cutT > .03; bookTags.visible = cutT < .4;
       for (const m of cutMats) { m.opacity = cutT; m.transparent = cutT < .98; }
-      for (const q of cutGlows) q[0].opacity = Math.min(1, q[1] * LIGHT.k) * cutT;
+      for (const q of cutGlows) { q[0].opacity = Math.min(1, q[1] * LIGHT.k) * cutT; q[0].visible = !LIGHT.lite; }
       for (const l of lifts) {
         const t = Math.min(1, dt * 10), m = l.mesh;
         m.position.y = lerp(m.position.y, l.on ? 2.12 : 1.84, t); m.position.z = lerp(m.position.z, l.on ? -7.1 : -7.5, t);
@@ -775,6 +775,9 @@ function cycloid(p, c) {
   for (let k = 1; k <= 9; k++) { const u = k / 10.4; g.add(B(.08, .08, .9, WOOD, TX - 1.3 * (1 - u), (TOP + .9) * u, 0)); }
   g.add(beam(V(TX, TOP + 1.15, -2), V(TX, TOP + 2.7, -2), .05, INK));
   const flag = B(1, .55, .06, hot, TX + .55, TOP + 2.05, -2); g.add(flag);
+  for (const [x, z] of [[TX, 2], [X0, 2], [X0, -2]]) lantern(g, x, TOP + 1.42, z, '#ffd27a', 1.15);
+  g.add(Cyl(.09, .12, 2.7, steel, X1 + 1.9, 0, 2.9, 6)); lantern(g, X1 + 1.9, 2.95, 2.9, '#ffd27a', 1.15);
+  bulbs(g, [X0, TOP + 1.15, 2], [X1 + 1.9, 2.65, 2.9], 12, 1.1);
 
   /* 굴리는 공 */
   const BR = .34, ballG = new THREE.SphereGeometry(BR, 12, 9);
@@ -892,7 +895,7 @@ function cycloid(p, c) {
   const VIEW = [.3, 2.7, 0, 17.5], TH = [0, 1.15, 2.05];                                                          // 등시성 실험: 공 세 개의 출발 각
   return {
     get view() { return mode ? VIEW : null; },                                        // 타거나 공을 굴리는 동안에는 미끄럼틀 전체를 비춤: [x, y, z, 보여 줄 너비]
-    group: g, screen: tex, boxes: [[TX - .3, -2.1, X1 + 1.2, 2.1], [TX - 1.5, -.6, TX, .6], [-.5, -4.6, 5.3, -4]], circles: [[RX, RZ, .7]], entry: [0, 4.6], spots: [[0, 4.2, 6.4], [7.7, 1.4, 5.5], [-6.2, 3.3, 5.8]], labelAt: [X0 - 1, TOP + 3.6, 0], keep: 11,
+    group: g, screen: tex, boxes: [[TX - .3, -2.1, X1 + 1.2, 2.1], [TX - 1.5, -.6, TX, .6], [-.5, -4.6, 5.3, -4]], circles: [[RX, RZ, .7], [X1 + 1.9, 2.9, .3]], entry: [0, 4.6], spots: [[0, 4.2, 6.4], [7.7, 1.4, 5.5], [-6.2, 3.3, 5.8]], labelAt: [X0 - 1, TOP + 3.6, 0], keep: 11,
     actions: [
       { label: '사이클로이드 타기', run: () => ride(0) },
       { label: '곧은 길 타기', run: () => ride(1) },
@@ -983,6 +986,11 @@ function aquarium(p, c) {
     pier.push([G.cyl(r, r, .5, 6), LEAF[1], [x, -.74, z]], [G.cyl(r + .01, r + .01, .12, 6), LEAF[3], [x, -.46, z]]);                       // 물에 닿는 기둥의 이끼
   for (let k = 1; k < 15; k++) if (k % 3 !== 1) { const f = (k + .5 + (wr() - .5) * .6) * TAU / 16, r = 2.0 + wr() * .35; pier.push([G.box(.3 + wr() * .3, .07, .28 + wr() * .2), LEAF[1 + k % 3], [Math.sin(f) * r, .53, WZ + Math.cos(f) * r], [0, f, 0]]); }   // 우물 돌 위의 이끼
   g.add(baked(pier));
+  for (const sx of [-1, 1]) {
+    g.add(Cyl(.08, .1, 3.2, DARK, sx * 4.5, .6, -6, 6)); lantern(g, sx * 4.5, 4.05, -6, '#9fdcff', 1.15);
+    bulbs(g, [sx * 4.5, 3.75, -6], [sx * 4.5, .85, 2.5], 8, .55, ['#9fdcff', '#ffd27a', '#c8f54a']);
+  }
+  bulbs(g, [-4.5, 3.75, -6], [4.5, 3.75, -6], 9, .7, ['#9fdcff', '#ffd27a', '#c8f54a']);
   for (const x of [-4.5, 4.5]) { add(new THREE.SphereGeometry(.3, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe9a8' }), x, 3.4, 2.5); const gl = glow('#ffd98a', 2.8, .4); gl.position.set(x, 3.4, 2.5); g.add(gl); }
   { const gl = glow('#ffd98a', 2.4, .4); gl.position.set(0, 1.95, WZ); g.add(gl); }
   add(new THREE.SphereGeometry(.24, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe9a8' }), 0, 1.95, WZ);

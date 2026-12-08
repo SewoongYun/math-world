@@ -460,6 +460,7 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
   <ul class="plist" id="deskList"></ul>
   <div class="foot">
     <span>기록은 이 기기에만 남아요.</span>
+    <button class="btn sm" id="liteBtn" type="button" aria-pressed="false" title="번지는 불빛과 그림자를 꺼서 느린 기기에서도 부드럽게">가볍게 보기: 끔</button>
     <button class="btn sm" id="resetBtn" type="button">기록 지우기</button>
     <button class="btn sm" id="teachBtn" type="button">교사용</button>
     <a id="homeLink" href="#" target="_blank" rel="noopener">실험실 목록 ↗</a>
@@ -505,6 +506,10 @@ body.mapping .quest, body.mapping #mini, body.mapping .hint, body.mapping .banne
         <button class="btn primary" id="teachApply" type="button">이 기기에 적용</button>
         <button class="btn sm" id="teachDefault" type="button">처음 설정으로</button>
       </div>
+      <h3>수료증 확인 코드</h3>
+      <p class="state">학생 수료증에 적힌 이름과 확인 코드를 넣으면, 진짜인지와 받은 날을 알려 줍니다.</p>
+      <form class="copyrow" id="teachCForm"><input id="teachCName" type="text" placeholder="이름" aria-label="학생 이름" maxlength="20" autocomplete="off"><input id="teachCCode" type="text" placeholder="확인 코드" aria-label="확인 코드" maxlength="12" autocomplete="off"><button class="btn sm" type="submit">확인</button></form>
+      <p class="state" id="teachCMsg" role="status"></p>
       <h3>학생에게 알려 줄 주소</h3>
       <p class="state">이 주소로 들어온 학생에게는 위에서 고른 섬만 열립니다.</p>
       <div class="copyrow"><input id="teachUrl" type="text" readonly aria-label="학생용 주소"><button class="btn sm" id="teachLink" type="button">복사</button></div>

@@ -183,7 +183,7 @@ async function main() {
   if ($('todBtn')) $('todBtn').addEventListener('click', () => { const o = ['day', 'dusk', 'night']; setTod(o[(o.indexOf(todName) + 1) % 3], true); SFX.play(todName); UI.toast(todName === 'day' ? '해가 높이 떴어요' : todName === 'dusk' ? '노을이 지고 불이 하나둘 켜져요' : '밤이 되었어요. 창마다 불빛이 환해요'); });
   todShow(); SFX.time(todName);
   function todStep(dt, under) {
-    const T = TOD[todName], k = 1 - Math.exp(-dt * 1.3);
+    const map = mapOn || mapT > .02, T = TOD[mapOn ? 'day' : todName], k = 1 - Math.exp(-dt * (map ? 7 : 1.3));      // 지도를 펼 때는 밤에도 낮처럼 밝게
     for (const key of TCOL) todNow[key].lerp(todC.set(T[key]), k);
     for (const key of TNUM) todNow[key] += (T[key] - todNow[key]) * k;
     const g = under ? 1 : todNow.glow;                      // 바닷속에서는 불빛을 그대로
@@ -757,7 +757,7 @@ async function main() {
   }
   function travel(id) {
     const q = built[id]; if (!q) return;
-    stopRide(true); seat = null; pl.y = 0; setMap(false);
+    stopRide(true); seat = null; pl.y = 0; setMap(false); bridged = false;
     const dx = q.entry[0] - q.p.at[0], dz = q.entry[1] - q.p.at[1];
     pl.x = q.entry[0]; pl.z = q.entry[1]; pl.heading = Math.atan2(-dx, -dz); cam.yaw = Math.atan2(dx, dz); look.set(pl.x, 1.2, pl.z);
     canvas.focus();
@@ -796,14 +796,16 @@ async function main() {
     mg.fillStyle = '#d1493f'; mg.fillRect(x, y, 1, 1); mg.fillRect(x + Math.round(Math.sin(pl.heading) * 3), y + Math.round(Math.cos(pl.heading) * 3), 1, 1);
   }
   /* 지금 있는 섬과 다음 목표 (아직 도장을 받지 않은 가장 가까운 장소) */
-  let lastIsl = null, insideNow = false;
+  let lastIsl = null, insideNow = false, bridged = false;      // bridged: 다리를 걸어서 지나는 중
   function hud() {
     const i = islandAt(pl.x, pl.z);
     $('zone').textContent = moodNow ? moodNow.name : i ? i.name : '다리 위';
     if (moodNow) { SFX.theme(moodNow.music); if (lastIsl !== moodNow.name && started()) { UI.banner(moodNow.name, moodNow.sub); lastIsl = moodNow.name; } }
     else if (insideNow || i) SFX.theme(insideNow ? 'library' : i.music || i.theme);      // 섬마다, 도서관 안에서는 또 다른 배경음 (다리 위에서는 치던 곡 그대로)
+    if (!i && !moodNow) bridged = true;
     if (i && i !== lastIsl && started()) {
-      if (lastIsl && todName === 'night') UI.did('night');
+      if (lastIsl && bridged && todName === 'night') UI.did('night');
+      bridged = false;
       const here = W.places.filter(p => UI.hasQuiz(p) && islandAt(p.at[0], p.at[1]) === i);
       UI.banner(i.name, i === HOME ? SE.name + ' · 여행이 시작되는 곳' : here.length ? '도장 ' + here.filter(p => UI.stamped(p.id)).length + ' / ' + here.length : i === HOME ? '여행이 시작되는 곳' : '곧 새 체험이 생겨요');
       lastIsl = i;
@@ -1063,7 +1065,7 @@ async function main() {
       hemi.intensity = todNow.hemi; sun.intensity = todNow.sunI; scene.background.copy(todNow.bg); sea.material.color.copy(todNow.sea); seabed.material.color.copy(todNow.bed);
     }
     sea.visible = !mood;
-    if (flies) flies(time, pl.x, pl.z, mood || inside ? 0 : todNow.fly);
+    if (flies) flies(time, pl.x, pl.z, mood || inside || LIGHT.lite ? 0 : todNow.fly);
     moodNow = mood;
     if ((hudT -= dt) <= 0) { hudT = .25; hud(); }
     if ((miniT -= dt) <= 0) { miniT = .12; drawMini(); }
@@ -1111,16 +1113,30 @@ async function main() {
     }
   };
   UI.onEnter = id => { if (built[id]) { door = built[id]; doorT = .9; target = null; marker.visible = false; } };
+  /* 가볍게 보기: 번지는 불빛·그림자·반딧불이를 꺼서 느린 기기에서도 부드럽게 (여행 수첩 맨 아래 단추) */
+  const LKEY = 'math-world-lite';
+  function setLite(on, keep) {
+    LIGHT.lite = !!on; for (const m of LIGHT.list) m.visible = !on; sun.castShadow = !on;
+    if (keep) try { localStorage.setItem(LKEY, on ? '1' : '0'); } catch (e) {}
+    const b = $('liteBtn'); if (b) { b.setAttribute('aria-pressed', String(!!on)); b.textContent = on ? '가볍게 보기: 켬' : '가볍게 보기: 끔'; }
+  }
+  { let on = false; try { on = localStorage.getItem(LKEY) === '1'; } catch (e) {} setLite(on); }
+  if ($('liteBtn')) $('liteBtn').addEventListener('click', () => { setLite(!LIGHT.lite, true); UI.toast(LIGHT.lite ? '가볍게 보기를 켰어요. 번지는 불빛과 그림자를 쉬어요' : '가볍게 보기를 껐어요'); });
+  let slowN = 0, slowT = 0, slowDone = false;              // 처음 몇 초가 많이 느리면 한 번 알려 줌
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now;
     if (UI.viewerOpen() || document.hidden) return;
+    if (!slowDone && started() && !LIGHT.lite && raw < 1) {
+      slowN++; slowT += raw;
+      if (slowN >= 150) { slowDone = true; let told = false; try { told = localStorage.getItem(LKEY + '-hint') === '1'; } catch (e) {} if (slowT / slowN > 1 / 22 && !told) { UI.toast('화면이 느리면 여행 수첩 맨 아래의 「가볍게 보기」를 켜 보세요'); try { localStorage.setItem(LKEY + '-hint', '1'); } catch (e) {} } }
+    }
     update(dt); draw();
   }
   update(0); draw();
   requestAnimationFrame(frame);
   /* 점검용: 콘솔에서 __world.travel('library'), __world.tick(60) 처럼 씁니다 */
-  window.__world = { setTod, tod: () => todName, seat: () => seat, sitHere, doWave, pl, cam, built, items, acorns, marks, travel, setMap, click, setChar, tick(n = 30) { for (let i = 0; i < n; i++) update(1 / 30); draw(); } };
+  window.__world = { setLite, setTod, tod: () => todName, seat: () => seat, sitHere, doWave, pl, cam, built, items, acorns, marks, travel, setMap, click, setChar, tick(n = 30) { for (let i = 0; i < n; i++) update(1 / 30); draw(); } };
 
   UI.ready();
   /* 바로가기: #/place/장소id · #/book/책id */

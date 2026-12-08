@@ -96,7 +96,7 @@
     { id: 'review', name: '복습왕', text: '도장 받은 곳의 문제를 한 번 더 맞히기', of: c => [quizPlaces().filter(p => state.review[p.id]).length, c.stampsAll] },
     { id: 'hello', name: '다정한 여행자', text: '동물 친구 다섯에게 인사하기', of: () => [Object.keys(state.did.hello || {}).length, 5] },
     { id: 'rest', name: '쉬어 가기', text: '긴 의자에 앉아 쉬기', of: () => [state.did.rest ? 1 : 0, 1] },
-    { id: 'night', name: '밤 산책', text: '밤에 다른 섬으로 건너가기', of: () => [state.did.night ? 1 : 0, 1] }
+    { id: 'night', name: '밤 산책', text: '밤에 다리를 걸어서 건너기', of: () => [state.did.night ? 1 : 0, 1] }
   ];
   let featsReady = false;                                   // 여행을 시작하기 전에는 알림 없이 조용히 맞춰 둠
   const featOf = f => { const [n, all] = f.of(UI.counts()); return { n: Math.min(n, all), all, done: all > 0 && n >= all }; };
@@ -378,6 +378,17 @@
   let certOn = false;
   UI.certOpen = () => certOn;
   function complete() { const c = UI.counts(); return c.stampsAll > 0 && c.stamps === c.stampsAll; }
+  /* 확인 코드: 이름·받은 날·해낸 도전 과제 수를 섞어 만든 짧은 글자. 교사용 화면에서 맞춰 볼 수 있음 (장난을 막는 정도이고, 교사용 비밀번호를 바꾸면 예전 코드는 맞지 않게 됨) */
+  const B36 = n => n.toString(36).toUpperCase(), salt = (W.teacher && W.teacher.pass) || 'math-world';
+  const hash5 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ('0000' + B36(h >>> 0)).slice(-5); };
+  const plain = s => String(s).replace(/\s+/g, '');
+  const dayOf = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5);
+  UI.certCode = (name, d, feats) => { const head = B36((d.getFullYear() - 2020) % 36) + ('0' + B36(dayOf(d))).slice(-2) + Math.min(9, feats); return head + '-' + hash5(plain(name) + '|' + head + '|' + salt); };
+  UI.certRead = (name, code) => {
+    const m = /^([0-9A-Z])([0-9A-Z]{2})(\d)-?([0-9A-Z]{5})$/.exec(plain(code).toUpperCase()); if (!m || !plain(name)) return null;
+    const head = m[1] + m[2] + m[3]; if (hash5(plain(name) + '|' + head + '|' + salt) !== m[4]) return null;
+    return { date: new Date(2020 + parseInt(m[1], 36), 0, parseInt(m[2], 36)), feats: +m[3] };
+  };
   function drawCert() {
     const g = certCv.getContext('2d'), w = certCv.width, h = certCv.height, c = UI.counts(), who = me(), name = $('certName').value.trim();
     const f11 = (n, bold) => (bold ? '700 ' : '') + n + 'px Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif', f14 = '15px Galmuri14, Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif';
@@ -406,6 +417,7 @@
     const d = new Date();
     g.textAlign = 'right'; g.fillStyle = ink; g.font = f14; g.fillText(d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일', 660, 404);
     g.font = f11(24, true); g.fillText(W.owner, 660, 440);
+    g.textAlign = 'left'; g.font = f11(12); g.fillStyle = '#7a6a52'; g.fillText(name ? '확인 코드  ' + UI.certCode(name, d, UI.featCount()) : '이름을 적으면 확인 코드가 나와요', 236, 440);
     g.save(); g.translate(124, 420); g.rotate(-.14); g.fillStyle = red; g.fillRect(-64, -24, 128, 48); g.fillStyle = paper; g.fillRect(-60, -20, 120, 40); g.fillStyle = red; g.fillRect(-56, -16, 112, 2); g.fillRect(-56, 14, 112, 2);
     g.font = f11(12, true); g.textAlign = 'center'; g.fillText('★ 참 잘했어요 ★', 0, 5); g.restore();
   }
@@ -457,6 +469,12 @@
     teachShow(); $('teachList').querySelector('input:not(:disabled)').focus();
   });
   $('teachList').addEventListener('change', teachShow); $('teachSeason').addEventListener('change', teachShow);
+  $('teachCForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const r = UI.certRead($('teachCName').value, $('teachCCode').value);
+    $('teachCMsg').textContent = r ? '맞아요. ' + r.date.getFullYear() + '년 ' + (r.date.getMonth() + 1) + '월 ' + r.date.getDate() + '일에 받은 수료증이고, 도전 과제는 ' + r.feats + '개 해냈어요.' : '맞지 않아요. 수료증에 적힌 이름과 코드를 다시 확인해 주세요.';
+    SFX.play(r ? 'right' : 'wrong');
+  });
   $('teachApply').addEventListener('click', () => { G.save(picked(), $('teachSeason').value); location.href = location.pathname; });
   $('teachDefault').addEventListener('click', () => { G.clear(); location.href = location.pathname; });
   const copy = (id, msg) => { const el = $(id); el.select(); const done = () => UI.toast(msg); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(el.value).then(done, () => { document.execCommand('copy'); done(); }); else { document.execCommand('copy'); done(); } };
