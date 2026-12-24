@@ -29,17 +29,17 @@ class Buf {
 }
 const over = (b, c, a) => { if (!(b >>> 24)) return c; const k = a / 255, f = s => (b >> s & 255) + ((c >> s & 255) - (b >> s & 255)) * k; return (0xff000000 | f(16) << 16 | f(8) << 8 | f(0)) >>> 0; };
 /* 낱낱의 물건을 윤곽선을 둘러 섬 그림에 얹음. 뒤에 있던 불빛은 가려짐 */
-function stamp(s, gs, to, gt, sel) {
+function stamp(s, gs, to, gt, sel, occ, oid) {
   const w = s.w, h = s.h, a = s.d, b = to.d, ik = col(INK), ir = ik & 255, ig = ik >> 8 & 255, ib = ik >> 16 & 255;
   const X0 = Math.max(0, s.x0 - 1), X1 = Math.min(w - 1, s.x1 + 1), Y0 = Math.max(0, s.y0 - 1), Y1 = Math.min(h - 1, s.y1 + 1);
   for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
     const i = y * w + x, c = a[i], al = c >>> 24;
-    if (al) { b[i] = al === 255 ? c : over(b[i], c, al); if (al === 255) gt.d[i] = gs.d[i]; continue; }
+    if (al) { b[i] = al === 255 ? c : over(b[i], c, al); if (al === 255) { gt.d[i] = gs.d[i]; if (occ) occ[i] = oid; } continue; }
     if (!sel) continue;
     let n = 0, r = 0, g = 0, l = 0;
     const add = j => { const q = a[j]; if (q >>> 24 === 255) { r += q & 255; g += q >> 8 & 255; l += q >> 16 & 255; n++; } };
     if (x) add(i - 1); if (x < w - 1) add(i + 1); if (y) add(i - w); if (y < h - 1) add(i + w);
-    if (n) { b[i] = (0xff000000 | (ib + (l / n - ib) * sel) << 16 | (ig + (g / n - ig) * sel) << 8 | (ir + (r / n - ir) * sel)) >>> 0; gt.d[i] = 0; }
+    if (n) { b[i] = (0xff000000 | (ib + (l / n - ib) * sel) << 16 | (ig + (g / n - ig) * sel) << 8 | (ir + (r / n - ir) * sel)) >>> 0; gt.d[i] = 0; if (occ) occ[i] = oid; }
   }
   for (const q of [s, gs]) { if (q.x1 >= 0) for (let y = Math.max(0, q.y0); y <= q.y1; y++) q.d.fill(0, y * w + q.x0, y * w + q.x1 + 1); q.fresh(); }
 }
@@ -271,37 +271,46 @@ export function island(i) {
   T.flat(0, 0, S, S, 0, (x, y) => { if (!ins(x, y)) return null; let q; if (isR(x, y)) { q = L.p(x, y); if (!isR(x - 1.6, y) || !isR(x, y - 1.6)) q = dk(q, .16); } else { q = L.g(x, y); if (isR(x + 1.5, y) || isR(x, y + 1.5) || isR(x - 1.5, y) || isR(x, y - 1.5)) q = dk(q, .1); } if (!ins(x + 2, y) || !ins(x, y + 2)) q = lt(q, .4); else if (!ins(x - 2, y) || !ins(x, y - 2)) q = dk(q, .08); return wash(q); });
   /* 그림자 */
   for (const t of things) if (!t.still) T.flat(t.x - 30, t.y - 34, 98, 84, 0, (u, v) => { const x = t.x - 30 + u, y = t.y - 34 + v; return ins(x, y) && (u + v | 0) % 2 && Math.hypot((u - 49) / 50, (v - 42) / 42) < 1 ? 'rgba(70,56,80,.2)' : null; });
-  const objs = [], spots = [], put = (k, fn, sel = .3) => objs.push([k, fn, sel]);
-  for (const t of things) put(t.x + t.y + (t.small ? 0 : 20), () => { const bx = t.bx, by = t.by, sh = b => pencil(b, CX + R(bx - by), CY + R((bx + by) / 2)); LIT = sh(sL); t.A.draw(big(sh(sB), t.k || BK), t.deco || 0); LIT = pencil(sL, CX, CY); });
+  const objs = [], spots = [], solid = [], put = (k, fn, sel = .3, box) => objs.push([k, fn, sel, box]);
+  for (const t of things) put(t.x + t.y + (t.small ? 0 : 20), () => { const bx = t.bx, by = t.by, sh = b => pencil(b, CX + R(bx - by), CY + R((bx + by) / 2)); LIT = sh(sL); t.A.draw(big(sh(sB), t.k || BK), t.deco || 0); LIT = pencil(sL, CX, CY); }, .3, t.small ? null : [t.bx + FOOT * t.k - 6, t.by + FOOT * t.k - 6]);
   /* 나무와 꽃 */
   const free = (x, y, r) => { if (!deep(x, y, r * .7 + 3)) return false; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (isR(x + a, y + b)) return false; for (const t of things) { const m = t.small || 40 * t.k; if (Math.abs(x - t.x) < m + r && Math.abs(y - t.y) < m + r) return false; if (!t.small && x < t.x + 40 && y < t.y + 40 && x + y > t.x + t.y - 190 && Math.abs((x - y) - (t.x - t.y)) < 74 && x + y < t.x + t.y) return false; } return spots.every(p => Math.hypot(p[0] - x, p[1] - y) > r + p[2]); };
   const find = (r, s, n = 260, ok) => { for (let k = 0; k < n; k++) { const x = hash(k, seed, s) * S, y = hash(k, seed, s + 1) * S; if ((!ok || ok(x, y)) && free(x, y, r)) { spots.push([x, y, r]); return [x, y]; } } return null; };
-  if (L.pool) for (let r = L.pool[0]; r > 10; r -= 3) { const p = find(r + 4, 51); if (p) { D.pool(T, p[0], p[1], r, L.pool[1], seed); break; } }
+  if (L.pool) for (let r = L.pool[0]; r > 10; r -= 3) { const p = find(r + 4, 51); if (p) { D.pool(T, p[0], p[1], r, L.pool[1], seed); solid.push([p[0], p[1], r]); break; } }
   /* 주민이 설 자리 · 도토리 자리: 길가의 빈 땅 */
   const near = (x, y) => segD(x, y) < 26 && x + y > S * .72, folk = [], acorns = [];
-  for (let k = 0; k < (i.folk || 0) + 1; k++) { const p = find(11, 61 + k * 2, 500, near) || find(8, 71 + k * 2, 500); if (p) folk.push(px(...p)); }
+  for (let k = 0; k < (i.folk || 0) + 1; k++) { const p = find(11, 61 + k * 2, 500, near) || find(8, 71 + k * 2, 500); if (p) { folk.push(px(...p)); if (k < (i.folk || 0)) solid.push([p[0], p[1], 7]); } }
   for (const id of i.acorns || []) { let p = find(6, 200 + acorns.length * 2, 200); for (let k = 0; !p && k < 999; k++) { const x = hash(k, seed, 301) * S, y = hash(k, seed, 302) * S; if (deep(x, y, 9) && x + y > S * .9 && things.every(t => Math.abs(x - t.x) > 30 * (t.k || 1) + 6 || Math.abs(y - t.y) > 30 * (t.k || 1) + 6)) spots.push(p = [x, y, 5]); } if (p) acorns.push({ id, at: px(...p) }); }
   if (!i.open) { const [x, y] = [hub[0], hub[1] - 4]; put(x + y + 30, () => { const [a, b] = Q.pr(x, y).map(R); Q.P.r(a - 12, b - 24, 3, 25, WOOD).r(a + 10, b - 24, 3, 25, WOOD).r(a - 20, b - 36, 41, 18, '#d9b98c').r(a - 20, b - 19, 41, 2, WOOD).r(a - 17, b - 33, 35, 12, '#fbf3df').r(a - 4, b - 29, 9, 6, GOLD).r(a - 2, b - 32, 5, 4, DARK).r(a - 1, b - 31, 3, 3, '#fbf3df'); }); spots.push([x, y, 16]); }
   /* 등불 · 벤치 */
-  const lamps = []; for (let k = 0; k < 5; k++) { const p = find(5, 81 + k * 2, 400, (x, y) => { const q = segD(x, y); return q > 9 && q < 18 && lamps.every(l => Math.hypot(l[0] - x, l[1] - y) > 62); }); if (p) lamps.push(p); if (p) put(p[0] + p[1], () => { D.lamp(Q, p[0], p[1]); const [a, b] = Q.pr(p[0], p[1]).map(R); LIT.P.r(a - 2, b - 28, 5, 6, '#ffe28a'); }); }
-  for (let k = 0; k < 2; k++) { const p = find(13, 101 + k * 2, 300, (x, y) => segD(x, y) < 30 && x + y > S * .8); if (p) put(p[0] + p[1], () => { const [x, y] = p; Q.box(x - 10, y - 2, 0, 2, 5, 4, DARK); Q.box(x + 8, y - 2, 0, 2, 5, 4, DARK); Q.box(x - 11, y - 3, 4, 22, 6, 1, '#c9a27a', { t: (u, v) => (v | 0) % 3 === 2 ? '#a87650' : '#d9b98c' }); Q.box(x - 11, y - 3, 6, 22, 1, 5, '#b98a5e'); }); }
+  const lamps = []; for (let k = 0; k < 5; k++) { const p = find(5, 81 + k * 2, 400, (x, y) => { const q = segD(x, y); return q > 9 && q < 18 && lamps.every(l => Math.hypot(l[0] - x, l[1] - y) > 62); }); if (p) { lamps.push(p); solid.push([p[0], p[1], 3]); } if (p) put(p[0] + p[1], () => { D.lamp(Q, p[0], p[1]); const [a, b] = Q.pr(p[0], p[1]).map(R); LIT.P.r(a - 2, b - 28, 5, 6, '#ffe28a'); }); }
+  for (let k = 0; k < 2; k++) { const p = find(13, 101 + k * 2, 300, (x, y) => segD(x, y) < 30 && x + y > S * .8); if (p) solid.push([p[0], p[1], 11]); if (p) put(p[0] + p[1], () => { const [x, y] = p; Q.box(x - 10, y - 2, 0, 2, 5, 4, DARK); Q.box(x + 8, y - 2, 0, 2, 5, 4, DARK); Q.box(x - 11, y - 3, 4, 22, 6, 1, '#c9a27a', { t: (u, v) => (v | 0) % 3 === 2 ? '#a87650' : '#d9b98c' }); Q.box(x - 11, y - 3, 6, 22, 1, 5, '#b98a5e'); }); }
   const N = L.nat, tries = R(S * S / 420);
   for (let k = 0; k < tries; k++) {
     const x = hash(k, seed, 11) * S, y = hash(k, seed, 12) * S, w = hash(k, seed, 13), edge = Math.max(Math.abs(x - c), Math.abs(y - c)) > c * .66; let [kind, fol] = (k < tries * .36 ? (edge || w < .3 ? N[0] : w < .55 ? N[2] : w < .75 ? N[3] : 'flowers') : w < .55 ? 'flowers' : 'tuft').split(':'); fol = fol || N[1];
-    const r = kind === 'flowers' ? 9 : kind === 'tuft' ? 4 : kind === 'bush' || kind === 'stump' ? 8 : 11; if (!D[kind] || !free(x, y, r)) continue; spots.push([x, y, r]);
+    const r = kind === 'flowers' ? 9 : kind === 'tuft' ? 4 : kind === 'bush' || kind === 'stump' ? 8 : 11; if (!D[kind] || !free(x, y, r)) continue; spots.push([x, y, r]); if (kind !== 'flowers' && kind !== 'tuft') solid.push([x, y, r > 9 ? 5 : 6]);
     const size = R(kind === 'pine' ? 24 + hash(k, seed, 14) * 14 : kind === 'bush' ? 5 + hash(k, seed, 14) * 3 : 9 + hash(k, seed, 14) * 6), fl = kind === 'flowers' || kind === 'tuft';
     put(fl ? -1e4 + x + y : x + y, () => D[kind](Q, x, y, size, fol, k + 2), fl ? 0 : .3);
   }
-  objs.sort((a, b) => a[0] - b[0]);
-  for (const [, fn, sel] of objs) { fn(); if (!i.open) for (let y = Math.max(0, sB.y0); y <= sB.y1; y++) for (let x = Math.max(0, sB.x0); x <= sB.x1; x++) { const n = y * W + x, q = sB.d[n]; if (q >>> 24) { const f = s => (q >> s & 255) + ((s === 0 ? 233 : s === 8 ? 230 : 224) - (q >> s & 255)) * .56; sB.d[n] = (q & 0xff000000 | f(16) << 16 | f(8) << 8 | f(0)) >>> 0; } } stamp(sB, sL, main, lit, sel); }
+  objs.sort((a, b) => a[0] - b[0]); const occ = new Uint16Array(W * H), depth = [null]; let oid = 0;
+  for (const [k, fn, sel, box] of objs) { depth[++oid] = box ? { box } : { k }; fn(); if (!i.open) for (let y = Math.max(0, sB.y0); y <= sB.y1; y++) for (let x = Math.max(0, sB.x0); x <= sB.x1; x++) { const n = y * W + x, q = sB.d[n]; if (q >>> 24) { const f = s => (q >> s & 255) + ((s === 0 ? 233 : s === 8 ? 230 : 224) - (q >> s & 255)) * .56; sB.d[n] = (q & 0xff000000 | f(16) << 16 | f(8) << 8 | f(0)) >>> 0; } } stamp(sB, sL, main, lit, sel, occ, k < 0 ? 0 : oid); }
   const lives = [], hits = {}, tops = {};
   for (const t of things) {
     const k = t.k || BK, sx = R(t.bx - t.by) - S * 0, bpx = (x, y, z = 0) => [CX - ox + R(t.bx - t.by) + (x - y) * k, CY - oy + R((t.bx + t.by) / 2) + (x + y) / 2 * k - z * k];
-    if (t.A.live && i.open) lives.push({ fn: t.A.live, pr: bpx, k: sx });
+    if (t.A.live && i.open) lives.push({ fn: t.A.live, pr: bpx, k: sx, box: [t.bx + FOOT * t.k - 6, t.by + FOOT * t.k - 6] });
     const m = bpx(39, 39); if (t.id) { const q = k / BK; hits[t.id] = [m[0] - 84 * q, m[1] - t.A.top * q, m[0] + 84 * q, m[1] + 44 * q]; tops[t.id] = [m[0], m[1] - t.A.top * 1.02 * q]; } else if (t.mark) hits['*mark'] = [m[0] - 50, m[1] - t.A.top, m[0] + 50, m[1] + 30];
   }
   if (L.fall && i.open) { const F = L.fall, ed = main.edge; lives.push({ fn(P, t) { for (let n = 0; n < 26; n++) { const x = F[0] + 2 + hash(n, 1, 2) * (F[1] - 4) | 0, y = ed[ox + x]; if (!y) continue; const k = (t * .9 + hash(n, 2, 2)) % 1; P.r(x, y - oy + k * 74, 1, 5, '#ffffff'); } for (let n = 0; n < 5; n++) { const k = (t * .4 + n / 5) % 1; P.ell(F[0] + F[1] * hash(n, 4, 2), (ed[ox + F[0] + 6] || oy) - oy + 74 + k * 10, 4 + k * 6, 3 + k * 3, 'rgba(240,252,252,.5)'); } }, pr: null }); }
-  return { id: i.id, W, H, ox, oy, S, can: main.canvas(), glow: lit.canvas(), lives, hits, tops, folk, acorns, ends, hub: px(...hub) };
+  /* (건물 뒤쪽은 어차피 가려지므로 조금 더 바짝 다가갈 수 있게) */
+  /* 걸을 수 있는 칸: 가장자리·건물·나무·주민·연못을 뺀 땅 가운데 서로 이어진 가장 큰 덩어리 */
+  const GG = 4, NN = Math.ceil(S / GG), cells = new Uint8Array(NN * NN), land = new Uint8Array(NN * NN), fronts = {};
+  for (let q = 0; q < NN; q++) for (let p = 0; p < NN; p++) {
+    const x = (p + .5) * GG, y = (q + .5) * GG; if (!ins(x, y)) continue; land[q * NN + p] = 1; if (!deep(x, y, 5)) continue;
+    if (things.some(t => t.small ? Math.hypot(x - t.x, y - t.y) < 27 : x > t.bx + 24 * t.k && y > t.by + 24 * t.k && x < t.bx + (FOOT - 2) * t.k && y < t.by + (FOOT - 2) * t.k) || solid.some(o => Math.hypot(x - o[0], y - o[1]) < o[2] + 4)) continue; cells[q * NN + p] = 1;
+  }
+  { let best = 0, bn = 0, tag = 1; const of = new Int32Array(NN * NN); for (let a = 0; a < NN * NN; a++) if (cells[a] && !of[a]) { let n = 0; const st = [a]; of[a] = ++tag; while (st.length) { const b = st.pop(), x = b % NN; n++; for (const j of [b - NN, b + NN, x ? b - 1 : -1, x < NN - 1 ? b + 1 : -1]) if (j >= 0 && j < NN * NN && cells[j] && !of[j]) { of[j] = tag; st.push(j); } } if (n > bn) { bn = n; best = tag; } } for (let a = 0; a < NN * NN; a++) if (cells[a] && of[a] !== best) cells[a] = 0; }
+  for (const t of things) if (t.id || t.mark) fronts[t.id || '*mark'] = [t.x, t.by + FOOT * t.k + 10];
+  return { walk: { g: GG, n: NN, cells, land }, occ, depth, fronts, id: i.id, W, H, ox, oy, S, can: main.canvas(), glow: lit.canvas(), lives, hits, tops, folk, acorns, ends, hub: px(...hub) };
 }
 
 /* 섬 밑: 풀 끝자락 → 흙 → 거꾸로 선 바위, 그리고 덩굴·고드름·수정·폭포 */
@@ -336,9 +345,9 @@ export function bridge(A, B, o = {}) {
   const rail = v => { for (let p = 0; p < parts; p++) for (const u of [p * sg + 2, (p + 1) * sg - 2]) { const [a, b] = pt(u, v, zz(u)).map(R); I.P.r(a - 1, b - 15, 4, 17, WOOD).r(a - 1, b - 15, 1, 17, '#b98a5e').r(a - 2, b - 17, 6, 2, '#d9b98c'); } for (let u = 0; u < len; u++) { const z = zz(u), [a, b] = pt(u, v, z + 12); I.P.r(a, b, 2, 1, '#e4c896').r(a, b + 1, 2, 1, '#8a5f45'); if ((u | 0) % 9 === 4) I.P.r(a, b + 2, 1, 10, '#b98a5e'); } };
   rail(-HW);
   for (let u = 0; u < len; u += 6) { const n = u / 6 | 0, q = ['#c9a27a', '#dcbd90', '#b98f66'][hash(n, 2, 8) * 3 | 0], z = zz(u), e = Math.min(len, u + 4.6), t = zz(e); I.P.poly([pt(u, -HW, z - 2), pt(e, -HW, t - 2), pt(e, HW, t - 2), pt(u, HW, z - 2)], '#7a5542'); I.P.poly([pt(u, -HW, z), pt(e, -HW, t), pt(e, HW, t), pt(u, HW, z)], q); const a = pt(u, -HW, z), b = pt(u, HW, z); I.P.line(a[0], a[1], b[0], b[1], lt(q, .24)); }
-  stamp(sB, nil, main, nil, .3); rail(HW); stamp(sB, nil, main, nil, .3);
+  stamp(sB, nil, main, nil, .3); rail(HW); stamp(sB, nil, main, nil, .3); const fr = new Buf(w, h); rail(HW); stamp(sB, nil, fr, nil, .3);
   if (o.shut) for (let n = 0; n < main.d.length; n++) { const q = main.d[n]; if (q >>> 24) { const f = s => (q >> s & 255) + ((s === 0 ? 233 : s === 8 ? 230 : 224) - (q >> s & 255)) * .5; main.d[n] = (0xff000000 | f(16) << 16 | f(8) << 8 | f(0)) >>> 0; } }
-  return { can: main.canvas(), x: R(A[0]) - R(A[0] - x0), y: R(A[1]) - R(A[1] - y0) };
+  return { can: main.canvas(), front: o.shut ? null : fr.canvas(), x: R(A[0]) - R(A[0] - x0), y: R(A[1]) - R(A[1] - y0) };
 }
 
 /* ── 떠다니는 것들 ── */

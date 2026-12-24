@@ -45,6 +45,7 @@
     door: t => { noise(t, .1, .22, 320); tone('sine', 150, 88, t, .2, .22); tone('square', 233, 175, t + .14, .22, .028); },
     exit: t => seq('triangle', [67, 72], t, .07, .14, .07),
     map: t => tone('triangle', 620, 880, t, .1, .06),
+    blip: t => tone('square', 430 + Math.random() * 130, 0, t, .03, .012),
     talk: t => { for (let k = 0; k < 3; k++) tone('square', 360 + Math.random() * 200, 0, t + k * .07, .05, .028); },
     right: t => seq('square', [72, 76, 79, 84], t, .08, .16, .045),
     wrong: t => { tone('sawtooth', 208, 150, t, .26, .05); tone('sawtooth', 156, 110, t + .02, .26, .04); },

@@ -46,35 +46,60 @@
   UI.math = text => UI.mathParts(text).map(p => typeof p === 'string' ? esc(p)
     : `<span class="frac" role="img" aria-label="${esc(p.d)}분의 ${esc(p.n)}"><span class="fn" aria-hidden="true">${esc(p.n)}</span><span class="fd" aria-hidden="true">${esc(p.d)}</span></span>`).join('');
 
-  /* ── 틀 그림: 모서리가 둥근 도트 상자의 윤곽·윗줄 빛·아랫단(lip)·그림자(sh)만 3배로 그려 CSS 변수로 넘김.
-        가운데는 비워 두어서, 바탕색은 CSS 가 정함(index.html 의 border-image 가 씀) ── */
-  const boxImg = (line, lip, sh, round) => {
-    const S = 3, Wd = 9, Hs = 9 + lip, c = document.createElement('canvas'); c.width = Wd * S; c.height = (Hs + sh) * S;
-    const q = c.getContext('2d');
-    const out = (x, y) => { if (x < 0 || y < 0 || x >= Wd || y >= Hs) return true; const dx = Math.min(x, Wd - 1 - x), dy = Math.min(y, Hs - 1 - y); return dx + dy < 2 || (!!round && dx + dy === 2 && dx !== 1); };   // round: 모서리를 한 점 더 둥글게
-    const at = (x, y) => out(x, y) ? 0 : out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1) ? 1 : 2;   // 0 바깥 · 1 윤곽 · 2 안
-    for (let y = 0; y < Hs + sh; y++) for (let x = 0; x < Wd; x++) {
-      const k = y < Hs ? at(x, y) : 0;
-      let col = '';
-      if (k === 1) col = line;
-      else if (k === 2) col = y >= Hs - 1 - lip ? 'rgba(120,74,44,.3)' : at(x, y - 1) === 1 ? 'rgba(255,255,255,.46)' : at(x - 1, y) === 1 || at(x + 1, y) === 1 ? 'rgba(255,255,255,.2)' : '';   // 아랫단 · 윗줄 빛 · 옆줄 빛
-      else if (sh && at(x, y - sh)) col = 'rgba(74,50,40,.24)';
-      if (col) { q.fillStyle = col; q.fillRect(x * S, y * S, S, S); }
-    }
-    return 'url(' + c.toDataURL() + ')';
+  /* ── 화면 재료: 테두리 없는 도트 덩어리 ── 모서리를 계단으로 둥글린 바탕(--sb), 이름표·단추를 오려 내는 모양(--k2 …), 무늬(--pat).
+        말풍선은 크기에 맞춰 그때그때 그림(UI.blob) ── */
+  const DOT = 3, cut = r => Array.from({ length: r }, (_, i) => Math.round(r - Math.sqrt(r * r - (r - i - .5) ** 2)));      // 모서리 반지름 r 칸: 위에서 i 째 줄이 안으로 들어간 칸 수
+  const soft = (color, r) => { const n = r * 2 + 1, c = document.createElement('canvas'), q = c.getContext('2d'), k = cut(r); c.width = c.height = n * DOT; q.fillStyle = color; for (let y = 0; y < n; y++) { const d = k[Math.min(y, n - 1 - y)] || 0; q.fillRect(d * DOT, y * DOT, (n - 2 * d) * DOT, DOT); } return 'url(' + c.toDataURL() + ')'; };
+  const steps = r => {                                      // 같은 모서리를 clip-path 로
+    const k = cut(r), P = [], far = v => v ? 'calc(100% - ' + v * DOT + 'px)' : '100%', px = v => v * DOT + 'px';
+    for (let i = r - 1; i >= 0; i--) P.push([k[i], i + 1, 0, 0], [k[i], i, 0, 0]);
+    const A = P.map(([x, y]) => [px(x), px(y)]), B = P.slice().reverse().map(([x, y]) => [far(x), px(y)]), C = P.map(([x, y]) => [far(x), far(y)]), D = P.slice().reverse().map(([x, y]) => [px(x), far(y)]);
+    return 'polygon(' + [...A, ...B, ...C, ...D].map(p => p.join(' ')).join(', ') + ')';
   };
   {
-    const rs = document.documentElement.style, LINE = '#9f7155', LINE2 = '#5d463f', OLIVE = '#6f8440';
-    const put = (k, ...a) => rs.setProperty(k, boxImg(...a));
-    put('--f0', LINE, 0, 0); put('--f1', LINE, 1, 0); put('--f2', LINE, 2, 0, 1);            // 갈색 윤곽: 아랫단 0 · 1 · 2칸
-    put('--fs', LINE, 2, 2, 1); put('--fsd', LINE2, 2, 2, 1); put('--fd0', LINE2, 0, 0);       // 창(그림자까지) · 어두운 창 · 어두운 딱지
-    put('--g0', OLIVE, 0, 0); put('--g1', OLIVE, 1, 0); put('--g2', OLIVE, 2, 0, 1);         // 연두 단추의 풀빛 윤곽
-    put('--c0', '#cfa77e', 0, 0);                                                            // 연한 윤곽 카드
+    const rs = document.documentElement.style;
+    rs.setProperty('--sb', soft('#fff8e2', 8)); for (const r of [2, 4, 7, 19]) rs.setProperty('--k' + r, steps(r));
+    const G = { p: ['#####', '.#.#.', '.#.#.', '.#.#.', '.#..#'], r: ['...####', '...#...', '...#...', '#..#...', '.#.#...', '..#....'], x: ['#...#', '.#.#.', '..#..', '.#.#.', '#...#'], t: ['...#...', '..#.#..', '..#.#..', '.#...#.', '.#...#.', '#######'], s: ['#####', '#....', '.#...', '..#..', '.#...', '#....', '#####'] };
+    const c = document.createElement('canvas'), q = c.getContext('2d'); c.width = c.height = 64 * DOT; q.fillStyle = 'rgba(255,255,255,.17)';
+    for (const [g, x, y] of [['p', 6, 6], ['t', 37, 9], ['x', 22, 24], ['s', 52, 30], ['r', 6, 39], ['x', 38, 47], ['p', 52, 56], ['t', 20, 54]]) G[g].forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '#') q.fillRect(((x + i) % 64) * DOT, ((y + j) % 64) * DOT, DOT, DOT); }));
+    rs.setProperty('--pat', 'url(' + c.toDataURL() + ')');
   }
+  /* 말풍선: 네 변이 살짝 부푼 덩어리를 그 크기에 맞게 그려 바탕으로 깖 */
+  const blobOf = el => {
+    const w = Math.round(el.offsetWidth / DOT), h = Math.round(el.offsetHeight / DOT); if (w < 9 || h < 9 || el.dataset.bw === w + 'x' + h) return; el.dataset.bw = w + 'x' + h;
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d'); q.fillStyle = '#fff8e2';
+    const r = Math.min(17, h * .42), puff = Math.min(3, h * .05), side = Math.min(4, w * .02);
+    for (let y = 0; y < h; y++) {
+      const v = (y + .5) / h * 2 - 1, half = w / 2 - side * v * v; let d = 0;                      // 옆으로 부푼 만큼, 그리고 둥근 모서리
+      const e = Math.min(y, h - 1 - y) + .5 - puff * .35; if (e < r) d = r - Math.sqrt(Math.max(0, r * r - (r - Math.max(0, e)) ** 2));
+      if (e < puff) d += (1 - Math.max(0, e) / puff) * w * .16;                                     // 위아래 가운데가 도톰하게
+      const a = Math.round(w / 2 - half + d); if (w - 2 * a > 0) q.fillRect(a, y, w - 2 * a, 1);
+    }
+    el.style.backgroundImage = 'url(' + c.toDataURL() + ')';
+  };
+  const blobRO = window.ResizeObserver ? new ResizeObserver(l => { for (const e of l) blobOf(e.target); }) : null;
+  UI.blob = el => { if (blobRO) blobRO.observe(el); blobOf(el); };
+  for (const id of ['prompt', 'pActs', 'labSay']) UI.blob($(id));
+
+  /* 말이 한 글자씩 나옴. 다시 부르거나 UI.typeEnd() 하면 한꺼번에 */
+  let typing = null;
+  UI.typeEnd = () => { if (!typing) return false; const t = typing; typing = null; clearInterval(t.id); t.el.innerHTML = t.html; t.done(); return true; };
+  UI.type = (el, html, done) => {
+    if (typing) { clearInterval(typing.id); typing = null; }
+    el.innerHTML = html; if (reduce || document.hidden) { done(); return; }
+    const units = []; (function walk(n) { for (const k of [...n.childNodes]) { if (k.nodeType === 3) { const f = document.createDocumentFragment(); for (const ch of k.textContent) { const e = document.createElement('span'); e.className = 'tw'; e.textContent = ch; f.append(e); units.push(e); } k.replaceWith(f); } else if (k.classList.contains('frac')) { k.classList.add('tw'); units.push(k); } else walk(k); } })(el);
+    let i = 0; const t = typing = { el, html, done, id: 0 };
+    t.id = setInterval(() => { for (let k = 0; k < 2 && i < units.length; k++) units[i++].classList.remove('tw'); if (i % 6 < 2) SFX.play('blip'); if (i >= units.length) UI.typeEnd(); }, 32);
+  };
 
   /* ── 도트 그림 (이모지처럼 단추 앞에 붙이는 11×11 그림). HTML 에서는 data-ic="이름", 코드에서는 UI.setIc(단추, 이름, 글) ── */
   const ICK = { '#': '#54382f', y: '#ffd23e', Y: '#ff9a1f', w: '#ffffff', o: '#fffaf0', g: '#cfc8d6', G: '#8a8496', r: '#ef4a5c', R: '#c9382f', b: '#2f8fe8', s: '#9fd8ff', n: '#b9834d', N: '#6b4a2f', e: '#5cb85c', E: '#2f7a3a', p: '#ff9ebb', f: '#ffcf9e' };
   const ICONS = {
+    bag:     ['...#####...', '..#nnnnn#..', '.#########.', '#YYYYYYYYY#', '#YyyyyyyyY#', '#YYYYYYYYY#', '##NN###NN##', '#nnN#y#Nnn#', '#nnnnnnnnn#', '#nNNNNNNNn#', '.#########.'],
+    stamp:   ['....###....', '...#rrr#...', '...#rRr#...', '...#rRr#...', '....#r#....', '...##r##...', '..#rrrrr#..', '.#rrrrrrr#.', '.#########.', '.#wwwwwww#.', '.#########.'],
+    acorn:   ['.....##....', '....#N#....', '..#######..', '.#NnNnNnN#.', '#nNnNnNnNn#', '###########', '.#YfYYYYY#.', '.#YfYYYYY#.', '..#YYYYY#..', '...#YYY#...', '....###....'],
+    letter:  ['...........', '###########', '##ooooooo##', '#o#ooooo#o#', '#oo#ooo#oo#', '#ooorrrooo#', '#oorrrrroo#', '#ooorrrooo#', '#ooooroooo#', '###########', '...........'],
+    hat:     ['...........', '...#####...', '..#eeeee#..', '..#eeEee#..', '..#eeeee#..', '..#yyyyy#..', '..#yyyyy#..', '###########', '#eeeeeeeee#', '.#########.', '...........'],
     gear:    ['....###....', '.##.#G#.##.', '.#G##G##G#.', '..#GGGGG#..', '###G###G###', '#GGG#.#GGG#', '###G###G###', '..#GGGGG#..', '.#G##G##G#.', '.##.#G#.##.', '....###....'],
     sit:     ['...........', '.#########.', '.#nnnnnnn#.', '.#########.', '.#nnnnnnn#.', '.#########.', '###########', '#nnnnnnnnn#', '###########', '.#N#...#N#.', '.###...###.'],
     wave:    ['....#.#....', '...#f#f#.#.', '...#f#f##f#', '.#.#f#f#f#.', '#f##fffff#.', '#ff#fffff#.', '.#fffffff#.', '..#ffffff#.', '..#fffff#..', '...#fff#...', '...#####...'],
@@ -111,6 +136,8 @@
   UI.setIc = (el, name, text) => { if (el) el.innerHTML = UI.ic(name) + esc(text); };
   for (const el of document.querySelectorAll('[data-ic]')) el.insertAdjacentHTML('afterbegin', UI.ic(el.dataset.ic));
 
+  UI.ic('acorn'); document.documentElement.style.setProperty('--acorn', 'url(' + icUrl.acorn + ')');
+
   /* ── 도장 (그 장소의 문제를 맞혀야 찍히고, 도토리 3개를 받음) ── */
   const REWARD = 3;
   UI.hasQuiz = p => !!(p && p.quiz && p.quiz.length);
@@ -137,9 +164,12 @@
   ];
 
   /* ── 기록 (이 기기에만) ── */
-  const blank = () => ({ places: {}, books: {}, desk: {}, stamps: {}, acorns: {}, review: {}, did: {}, feat: {}, quest: {}, hat: '', char: 'squirrel' });
+  const blank = () => ({ places: {}, books: {}, desk: {}, stamps: {}, acorns: {}, review: {}, did: {}, feat: {}, quest: {}, from: {}, rev: 2, hat: '', char: 'squirrel' });
   let state = blank();
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = Object.assign(state, s); } catch (e) {}
+  if (state.rev !== 2) {                                    // 예전에는 카드만 펴도 「들렀음」으로 적었음 → 도장을 받은 곳만 남기고, 이제부터는 체험을 마쳐야 적음
+    const p = {}; for (const id in state.places) if (state.stamps[id]) p[id] = 1; state.places = p; state.rev = 2;
+  }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
   UI.seen = (type, id) => !!state[type][id];
   UI.mark = (type, id) => { if (state[type][id]) return false; state[type][id] = 1; save(); renderPanel(); return true; };
@@ -156,13 +186,13 @@
   /* ── 도전 과제 (수료증을 받은 뒤에도 이어지는 할 거리) ── */
   const quizPlaces = () => W.places.filter(UI.hasQuiz);
   UI.feats = [
-    { id: 'tour', name: '섬 한 바퀴', text: '여행지를 모두 들르기', of: c => [c.places, c.placesAll] },
+    { id: 'tour', name: '섬 한 바퀴', text: '모든 여행지에서 체험하기', of: c => [c.places, c.placesAll] },
     { id: 'books', name: '책벌레', text: '도서관 책을 모두 펼치기', of: c => [c.books, c.booksAll] },
     { id: 'acorns', name: '도토리 수집가', text: '섬에 떨어진 도토리를 모두 줍기', of: () => [Object.keys(state.acorns).length, UI.acornAll || 0] },
     { id: 'review', name: '복습왕', text: '도장 받은 곳의 문제를 한 번 더 맞히기', of: c => [quizPlaces().filter(p => state.review[p.id]).length, c.stampsAll] },
     { id: 'hello', name: '다정한 여행자', text: '동물 친구 다섯에게 인사하기', of: () => [Object.keys(state.did.hello || {}).length, 5] },
     { id: 'rest', name: '쉬어 가기', text: '열기구나 벤치에서 잠깐 쉬기', of: () => [state.did.rest ? 1 : 0, 1] },
-    { id: 'night', name: '밤 비행', text: '밤하늘을 날아 다른 섬으로 가기', of: () => [state.did.night ? 1 : 0, 1] },
+    { id: 'night', name: '밤 산책', text: '밤에 다른 섬으로 건너가기', of: () => [state.did.night ? 1 : 0, 1] },
     { id: 'photo', name: '사진 작가', text: '섬의 큰 상징물 앞에서 기념사진 찍기', of: () => [state.did.photo ? 1 : 0, 1] },
     { id: 'helper', name: '믿음직한 이웃', text: '섬 주민의 부탁을 모두 들어주기', of: () => [UI.quests().filter(v => state.quest[v.kind] === 2).length, UI.quests().length] }
   ];
@@ -170,16 +200,24 @@
   UI.quests = () => (W.villagers || []).filter(v => v.ask && v.ask.need);
   UI.questOf = id => state.quest[id] || 0;
   UI.questProg = v => {                                     // [지금까지, 채워야 할 만큼]
-    const a = v.ask.need, c = UI.counts(), cap = (n, all) => [Math.min(n, all), all];
-    if (a.places) return cap(c.places, Math.min(a.places, c.placesAll || a.places));
-    if (a.books) return cap(c.books, Math.min(a.books, c.booksAll || a.books));
+    const a = v.ask.need, c = UI.counts(), s = state.quest[v.kind], b0 = s === 1 ? state.from[v.kind] || 0 : 0;
+    const cap = (n, need, all) => { const left = all - b0; return b0 && left > 0 ? [Math.min(n - b0, Math.min(need, left)), Math.min(need, left)] : [Math.min(n, need), need]; };      // 부탁을 받기 전에 해 둔 것은 빼고 셈 (남은 것이 모자라면 남은 만큼만)
+    if (a.places) return cap(c.places, Math.min(a.places, c.placesAll || a.places), c.placesAll);
+    if (a.books) return cap(c.books, Math.min(a.books, c.booksAll || a.books), c.booksAll);
     if (a.stamps) { const ids = a.stamps.filter(id => UI.place(id)); return ids.length ? [ids.filter(id => state.stamps[id]).length, ids.length] : [1, 1]; }
-    if (a.acorns) return cap(Object.keys(state.acorns).length, Math.min(a.acorns, UI.acornAll || a.acorns));
+    if (a.acorns) return cap(Object.keys(state.acorns).length, Math.min(a.acorns, UI.acornAll || a.acorns), UI.acornAll || 0);
     if (a.night) return [UI.isNight && UI.isNight() ? 1 : 0, 1];
-    if (a.photo) return [state.did.photo ? 1 : 0, 1];
+    if (a.photo) return [(state.did.photos || 0) > b0 || (!b0 && state.did.photo) ? 1 : 0, 1];
     return [1, 1];
   };
-  UI.questTake = id => { if (state.quest[id]) return false; state.quest[id] = 1; save(); renderPanel(); return true; };
+  UI.questTake = id => { if (state.quest[id]) return false;
+    const v = UI.quests().find(q => q.kind === id), a = v ? v.ask.need : {}, c = UI.counts();
+    state.from[id] = a.places ? c.places : a.books ? c.books : a.acorns ? Object.keys(state.acorns).length : a.photo ? state.did.photos || (state.did.photo ? state.did.photos = 1 : 0) : 0;
+    state.quest[id] = 1; save(); renderPanel(); return true; };
+  UI.shot = () => { state.did.photos = (state.did.photos || 0) + 1; state.did.photo = 1; save(); renderPanel(); };
+  /* 체험을 끝까지 마쳤을 때 (체험 창의 확인, 작품을 어느 만큼 살펴봄, 도서관 책 펼침) */
+  UI.labDone = id => UI.mark('places', id);
+  UI.needLab = p => !!(p && window.LAB && LAB.of(p) && !state.places[p.id] && !state.stamps[p.id]);      // 아직 체험하지 않아서 도장 문제가 잠긴 곳
   UI.questEnd = id => { if (state.quest[id] === 2) return false; const before = UI.acorns(); state.quest[id] = 2; save(); renderPanel(); pop(); newHat(before); return true; };
   let featsReady = false;                                   // 여행을 시작하기 전에는 알림 없이 조용히 맞춰 둠
   const featOf = f => { const [n, all] = f.of(UI.counts()); return { n: Math.min(n, all), all, done: all > 0 && n >= all }; };
@@ -208,7 +246,7 @@
     $('charList').innerHTML = html; $('charList2').innerHTML = html;
     const f = $('stFace'); if (faces[me().id]) { f.src = faces[me().id]; f.hidden = false; }
     $('stName').textContent = me().name;
-    $('introOwner').textContent = W.owner + ' · ' + me().name + josa(me().name, '와', '과') + ' 떠나는';
+    $('introOwner').textContent = W.owner;
   }
   function pickChar(e) {
     const b = e.target.closest('button[data-char]'); if (!b || b.dataset.char === state.char) return;
@@ -217,7 +255,7 @@
     (e.currentTarget.querySelector('[aria-pressed="true"]') || b).focus();
   }
   $('charList').addEventListener('click', pickChar); $('charList2').addEventListener('click', pickChar);
-  $('faceBtn').addEventListener('click', () => UI.panel(true));
+  $('faceBtn').addEventListener('click', () => UI.tab('look'));
   function pop() { const c = $('acornChip'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
   function newHat(before) { const h = UI.hats.find(x => x.need > before && x.need <= UI.acorns()); if (h) setTimeout(() => { UI.toast('새 모자가 열렸어요: ' + h.name + ' (여행 수첩에서 써 보기)'); SFX.play('hat'); }, 900); }
   UI.pickAcorn = id => { if (state.acorns[id]) return false; const before = UI.acorns(); state.acorns[id] = 1; save(); renderPanel(); pop(); newHat(before); return true; };
@@ -231,21 +269,21 @@
 
   /* ── 알림 ── */
   let toastT;
-  UI.toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.toggle('up', !!(UI.quizOpen && UI.quizOpen())); t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); };
+  UI.toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.toggle('up', !!(UI.quizOpen && UI.quizOpen()) || UI.labOpen()); t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); };
   /* 섬에 들어설 때 크게 뜨는 이름 */
   let bannerT;
   UI.banner = (title, sub) => { const b = $('banner'); $('bTitle').textContent = title; $('bSub').textContent = sub || ''; b.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), 2600); };
 
   /* ── 작품 보기 ── */
   const viewer = $('viewer'), frame = $('vFrame');
-  let viewerOpen = false, clearT;
+  let viewerOpen = false, clearT, inPlace = null, seenT = 0;
   function load(title, url) {
     clearTimeout(clearT);
     $('vTitle').textContent = title; $('vNew').href = url;
     if (frame.dataset.url !== url) { frame.src = url; frame.dataset.url = url; }
   }
   function show() {
-    viewerOpen = true; viewer.classList.add('on'); viewer.setAttribute('aria-hidden', 'false');
+    viewerOpen = true; seenT = performance.now(); viewer.classList.add('on'); viewer.setAttribute('aria-hidden', 'false');
     UI.panel(false); SFX.hold(true);
     if (UI.onPause) UI.onPause(true);
     try { history.pushState({ viewer: 1 }, ''); } catch (e) {}
@@ -253,6 +291,7 @@
   }
   UI.closeViewer = () => {
     if (!viewerOpen) return;
+    if (inPlace) { if (performance.now() - seenT > 20000 && UI.mark('places', inPlace)) { const p = UI.place(inPlace); setTimeout(() => UI.toast('「' + p.name + '」 체험 완료!'), 700); if (UI.onLab) UI.onLab(inPlace); } inPlace = null; }
     viewerOpen = false; viewer.classList.remove('on'); viewer.setAttribute('aria-hidden', 'true');
     const ir = $('iris'); if (!ir.hidden) { SFX.play('exit'); setTimeout(() => ir.classList.remove('shut'), 260); setTimeout(() => { if (!viewerOpen) ir.hidden = true; }, 900); }   // 밖으로 나오면 다시 밝아짐
     clearT = setTimeout(() => { frame.src = 'about:blank'; frame.dataset.url = ''; }, 450);   // 소리·타이머 멈추기
@@ -285,31 +324,31 @@
   }
   UI.openBook = id => {
     const f = UI.findBook(id); if (!f) return;
-    const fresh = UI.mark('books', id);
+    const fresh = UI.mark('books', id); UI.mark('places', 'library');
     playOpening({ color: f.shelf.color, kicker: f.shelf.title, title: f.book.title, formula: f.book.formula }, f.book.title + ' · 확률과 통계 3D 교과서', UI.bookUrl(f.book));
     const c = UI.counts();
     if (fresh) setTimeout(() => UI.toast('펼친 책 ' + c.books + ' / ' + c.booksAll), 2400);
   };
   UI.openDesk = id => {
     const d = W.library.desk.find(x => x.id === id); if (!d) return;
-    UI.mark('desk', id);
+    UI.mark('desk', id); UI.mark('places', 'library');
     playOpening({ color: d.color, kicker: d.kicker, title: d.title, formula: '' }, d.title, UI.url(d.url));
   };
   UI.enterPlace = (id, byDoor) => {
     const p = UI.place(id); if (!p) return;
     if (!p.url) { UI.toast('「' + p.name + '」은 아직 준비 중이에요.'); return; }
-    enterWith(p.name, p.url, byDoor ? id : null);
+    inPlace = id; enterWith(p.name, p.url, byDoor ? id : null);
   };
   /* 문으로 들어가기: 문 소리와 함께 화면이 동그랗게 조여들며 어두워진 뒤 작품이 열림 */
   const iris = $('iris');
   let entering = false;
   /* 화면이 동그랗게 닫혔다가 다시 열림 — 닫힌 동안 cb 를 부름 (계단을 오르내릴 때) */
   UI.fade = (cb, snd) => {
-    if (entering || viewerOpen) return;
-    if (reduce) { cb(); return; }
+    if (entering || viewerOpen) return false;              // 이미 열리고 닫히는 중이면 하지 않았다고 알려 줌
+    if (reduce) { cb(); return true; }
     entering = true; SFX.play(snd || 'door');
     iris.hidden = false; iris.classList.remove('shut'); void iris.offsetWidth; iris.classList.add('shut');
-    setTimeout(() => { cb(); iris.classList.remove('shut'); setTimeout(() => { iris.hidden = true; entering = false; }, 620); }, 600);
+    setTimeout(() => { cb(); iris.classList.remove('shut'); setTimeout(() => { iris.hidden = true; entering = false; }, 620); }, 600); return true;
   };
   function enterWith(title, url, id) {
     if (entering || viewerOpen || openingBusy) return;
@@ -326,12 +365,14 @@
   let qz = null;
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   UI.quizOpen = () => !!qz;
+  UI.labOpen = () => !!(window.LAB && LAB.isOpen && LAB.isOpen());
   UI.quiz = id => {
     const p = UI.place(id); if (!UI.hasQuiz(p) || qz || viewerOpen || openingBusy) return;
+    if (UI.needLab(p)) { LAB.open(id); UI.toast('먼저 체험을 마치면 도장 문제가 열려요'); return; }
     qz = { p, order: shuffle(p.quiz.map((_, i) => i)), n: 0 };
     UI.panel(false); $('toast').classList.remove('on');
     quizEl.style.setProperty('--c', p.color || '#b8432f');
-    $('qKicker').textContent = '도장 문제 · ' + (p.subject || ''); $('qPlace').textContent = p.name;
+    $('qKicker').textContent = p.subject || ''; $('qPlace').textContent = p.name;
     quizEl.hidden = false; quizEl.setAttribute('aria-hidden', 'false');
     if (UI.onPause) UI.onPause(true);
     ask();
@@ -393,24 +434,35 @@
   /* ── 여행 수첩 ── */
   const panel = $('panel');
   let panelOpen = false;
-  UI.panel = on => {
-    panelOpen = on == null ? !panelOpen : on;
+  UI.panel = (on, tab) => {
+    panelOpen = on == null ? !panelOpen : on; if (tab) UI.tab(tab); if (panelOpen) UI.bag(false);
     panel.classList.toggle('on', panelOpen); panel.setAttribute('aria-hidden', String(!panelOpen));
     $('noteBtn').setAttribute('aria-expanded', String(panelOpen));
     if (panelOpen && UI.settings) UI.settings(false);
     if (panelOpen) $('panelX').focus();
   };
   UI.panelOpen = () => panelOpen;
+  UI.tab = t => { panel.dataset.tab = t; for (const b of $('tabs').children) b.setAttribute('aria-selected', String(b.dataset.to === t)); panel.scrollTop = 0; };
+  UI.tab('stamp'); $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) UI.tab(b.dataset.to); });
+
+  /* ── 여행 가방: 메뉴 그림 아홉 개 ── */
+  const bag = $('bag'), apps = [...$('apps').children]; let bagOn = false;
+  UI.bagOpen = () => bagOn;
+  UI.bag = on => { on = on == null ? !bagOn : !!on; if (on === bagOn) return; bagOn = on; bag.hidden = !on; $('bagBtn').setAttribute('aria-expanded', String(on)); if (on) { panelOpen && UI.panel(false); SFX.play('open'); (apps.find(b => !b.matches('body:not(.sky) .skyonly')) || apps[1]).focus({ preventScroll: true }); } else if (bag.contains(document.activeElement)) $(document.body.classList.contains('sky') ? 'sky' : 'scene').focus(); };
+  $('bagBtn').addEventListener('click', () => UI.bag());
+  for (const b of apps) { b.setAttribute('aria-label', b.textContent.trim()); }
+  bag.addEventListener('click', e => { if (e.target === bag || e.target.closest('.apps button')) UI.bag(false); });
+  bag.addEventListener('keydown', e => { const i = apps.indexOf(document.activeElement), d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[e.key]; if (d && i >= 0) { e.preventDefault(); e.stopPropagation(); apps[(i + d + 9) % 9].focus(); } });
+  $('askBtn').addEventListener('click', () => UI.panel(true, 'ask')); $('lookBtn').addEventListener('click', () => UI.panel(true, 'look')); $('bookBtn').addEventListener('click', () => UI.panel(true, 'book'));
   function renderPanel() {
     checkFeats();
     const c = UI.counts(), a = UI.acorns();
     $('acornN').textContent = a;
     $('noteCount').textContent = c.stamps + '/' + c.stampsAll;
-    $('stStampBar').style.setProperty('--n', c.stampsAll || 1); $('stStampFill').style.width = (c.stampsAll ? c.stamps / c.stampsAll * 100 : 0) + '%'; $('stStampN').textContent = c.stamps + '/' + c.stampsAll;
-    const nextHat = UI.hats.find(h => h.need > a), prevNeed = Math.max(0, ...UI.hats.filter(h => h.need <= a).map(h => h.need));   // 도토리 막대: 다음 모자까지
-    $('stAcornFill').style.width = (nextHat ? (a - prevNeed) / (nextHat.need - prevNeed) * 100 : 100) + '%'; $('stNext').textContent = nextHat ? '/' + nextHat.need : '';
+    $('stStampN').textContent = c.stamps + '/' + c.stampsAll;
+    $('bagDot').hidden = !UI.quests().some(v => state.quest[v.kind] === 1 && (p => p[0] >= p[1])(UI.questProg(v)));      // 다 해낸 부탁이 있으면 가방에 느낌표
     $('certBtn').hidden = !complete();
-    $('panelSum').textContent = '도장 ' + c.stamps + ' / ' + c.stampsAll + ' · 들른 곳 ' + c.places + ' / ' + c.placesAll + ' · 펼친 책 ' + c.books + ' / ' + c.booksAll + ' · 도토리 ' + a + '개';
+    { const nx = UI.hats.find(h => h.need > a); $('panelSum').innerHTML = '도토리 ' + a + '개' + (nx ? ' · ' + (nx.need - a) + '개 더 모으면 ' + esc(nx.name) : '') + '<br>체험한 곳 ' + c.places + '곳 · 펼친 책 ' + c.books + '권'; }
     $('hatList').innerHTML = UI.hats.map(h => {
       const open = h.feat ? UI.featDone(h.feat) : a >= h.need;
       return `<button data-hat="${esc(h.id)}" aria-pressed="${state.hat === h.id}" ${open && UI.has3d ? '' : 'disabled'}>${esc(h.name)}<small>${open ? (state.hat === h.id ? '쓰고 있어요' : '써 보기') : (h.feat ? '도전 과제: ' + (h.feat === 'all' ? '모두 달성' : UI.feats.find(f => f.id === h.feat).name) : '도토리 ' + h.need + '개')}</small></button>`;
@@ -433,11 +485,11 @@
     }).join('');
     $('placeList').innerHTML = W.places.map(p => {
       const q = UI.hasQuiz(p), got = !!state.stamps[p.id];
-      const line = got ? '<span class="done">도장 받음' + (state.review[p.id] ? ' · 복습 완료' : '') + '</span>' : q ? (state.places[p.id] ? '들렀어요 · ' : '') + '문제를 풀면 도장' : esc(p.subject || '');
+      const line = got ? '<span class="done">도장 받음' + (state.review[p.id] ? ' · 복습 완료' : '') + '</span>' : q ? (state.places[p.id] ? '체험했어요 · 문제를 풀면 도장' : UI.needLab(p) ? '체험을 마치면 문제가 열려요' : '문제를 풀면 도장') : esc(p.subject || '');
       return `
       <li class="${q ? '' : 'noquiz'}" style="--c:${esc(p.color)}"><span class="slot${got ? ' got' : ''}" aria-hidden="true">${got ? '★' : q ? '?' : ''}</span>
         <span><b>${esc(p.name)}</b><small>${line}${p.url === '' ? ' · 준비 중' : ''}</small></span>
-        <span class="go">${UI.has3d ? `<button class="btn sm" data-travel="${esc(p.id)}">가기</button>` : ''}${p.url ? `<button class="btn sm" data-enter="${esc(p.id)}">열기</button>` : ''}${q ? `<button class="btn sm ${got ? '' : 'primary'}" data-quiz="${esc(p.id)}">${got ? '다시' : '문제'}</button>` : ''}</span>
+        <span class="go">${UI.has3d ? `<button class="btn sm" data-travel="${esc(p.id)}">가기</button>` : ''}${p.url ? `<button class="btn sm" data-enter="${esc(p.id)}">열기</button>` : ''}${window.LAB && LAB.of(p) ? `<button class="btn sm ${state.places[p.id] ? '' : 'primary'}" data-lab="${esc(p.id)}">체험</button>` : ''}${q && !UI.needLab(p) ? `<button class="btn sm ${got ? '' : 'primary'}" data-quiz="${esc(p.id)}">${got ? '다시' : '문제'}</button>` : ''}</span>
       </li>`;
     }).join('');
     $('shelfList').innerHTML = W.library.shelves.map(s => `
@@ -455,12 +507,13 @@
     if (b.dataset.book) UI.openBook(b.dataset.book);
     else if (b.dataset.desk) UI.openDesk(b.dataset.desk);
     else if (b.dataset.quiz) UI.quiz(b.dataset.quiz);
-    else if (b.dataset.enter) { UI.mark('places', b.dataset.enter); UI.enterPlace(b.dataset.enter); }
+    else if (b.dataset.enter) UI.enterPlace(b.dataset.enter);
+    else if (b.dataset.lab) LAB.open(b.dataset.lab);
     else if (b.dataset.travel && UI.onTravel) { UI.panel(false); UI.onTravel(b.dataset.travel); }
     else if (b.dataset.hat != null) { state.hat = b.dataset.hat; save(); renderPanel(); if (UI.onHat) UI.onHat(state.hat); }
   });
   $('panelX').addEventListener('click', () => UI.panel(false));
-  $('noteBtn').addEventListener('click', () => UI.panel());
+  $('noteBtn').addEventListener('click', () => UI.panel(true, 'stamp'));
   $('resetBtn').addEventListener('click', () => {
     if (!confirm('도장·도토리·펼친 책 기록을 모두 지울까요?')) return;
     const ch = state.char; state = blank(); state.char = ch; save(); renderPanel(); if (UI.onHat) UI.onHat(''); if (UI.onReset) UI.onReset(); UI.toast('기록을 지웠어요.');
@@ -484,7 +537,7 @@
   };
   function drawCert() {
     const g = certCv.getContext('2d'), w = certCv.width, h = certCv.height, c = UI.counts(), who = me(), name = $('certName').value.trim();
-    const f11 = (n, bold) => (bold ? '700 ' : '') + n + 'px Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif', f14 = '15px Galmuri14, Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif';
+    const f11 = (n, bold) => (bold ? '700 ' : '') + n + 'px MW, MWN, Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif', f14 = '15px MW, MWN, Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif';
     const ink = '#211d2b', tan = '#c69a5d', paper = '#f8eecb', red = '#d1493f';
     g.imageSmoothingEnabled = false; g.textBaseline = 'alphabetic';
     g.fillStyle = ink; g.fillRect(0, 0, w, h); g.fillStyle = tan; g.fillRect(6, 6, w - 12, h - 12); g.fillStyle = paper; g.fillRect(12, 12, w - 24, h - 24);
@@ -518,7 +571,7 @@
     if (!complete() || certOn || viewerOpen) return;
     certOn = true; certEl.hidden = false; certEl.setAttribute('aria-hidden', 'false'); UI.panel(false);
     if (UI.onPause) UI.onPause(true);
-    drawCert(); if (document.fonts && document.fonts.load) document.fonts.load('700 48px Galmuri11', '수료증').then(drawCert, () => {});
+    drawCert(); if (document.fonts && document.fonts.load) document.fonts.load('48px MW', '수료증').then(() => document.fonts.load('48px MWN', '12')).then(drawCert, () => {});
     SFX.play('fanfare'); $('certName').focus();
   };
   function closeCert() { if (!certOn) return; certOn = false; certEl.hidden = true; certEl.setAttribute('aria-hidden', 'true'); if (UI.onPause) UI.onPause(false); $('scene').focus(); if (!UI.featDone('all')) UI.toast('여행은 계속돼요. 여행 수첩의 도전 과제 ' + UI.featCount() + ' / ' + UI.feats.length); }
@@ -537,7 +590,7 @@
   UI.photoOpen = () => photoOn;
   UI.photo = (src, sx, sy, sw, sh, info) => {
     const g = photoCv.getContext('2d'), w = photoCv.width, h = photoCv.height, who = me(), c = UI.counts(), d = new Date();
-    const f11 = (n, bold) => (bold ? '700 ' : '') + n + 'px Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif';
+    const f11 = (n, bold) => (bold ? '700 ' : '') + n + 'px MW, MWN, Galmuri11, "Pretendard Variable", "Malgun Gothic", sans-serif';
     const ink = '#211d2b', tan = '#c69a5d', paper = '#f8eecb', red = '#d1493f';
     g.imageSmoothingEnabled = false; g.textBaseline = 'alphabetic';
     g.fillStyle = ink; g.fillRect(0, 0, w, h); g.fillStyle = tan; g.fillRect(6, 6, w - 12, h - 12); g.fillStyle = paper; g.fillRect(12, 12, w - 24, h - 24);
@@ -640,9 +693,9 @@
 
   /* ── 시작 화면 ── */
   const intro = $('intro');
-  UI.start = () => { featsReady = true; SFX.start(); intro.classList.add('gone'); intro.setAttribute('aria-hidden', 'true'); $('scene').focus(); };
+  UI.start = () => { featsReady = true; SFX.start(); intro.classList.add('gone'); document.body.classList.remove('intro'); intro.setAttribute('aria-hidden', 'true'); $('scene').focus(); };
   UI.ready = () => {
-    UI.has3d = true; renderPanel(); const b = $('startBtn'); b.disabled = false; b.textContent = '▶ 여행 떠나기'; b.focus();
+    UI.has3d = true; renderPanel(); const b = $('startBtn'); b.disabled = false; b.textContent = '여행 떠나기'; b.focus();
     let back = null; try { back = sessionStorage.getItem(RKEY); sessionStorage.removeItem(RKEY); } catch (e) {}
     if (back) {                                             // 계절을 바꾸고 돌아온 길: 첫 화면을 건너뛰고 있던 자리에서 이어 감
       UI.start(); UI.toast(SNAME[G.season] + ' 풍경으로 바꿨어요');
@@ -651,12 +704,12 @@
   };
   UI.no3d = why => {
     $('startBtn').hidden = true; $('introState').textContent = why || '이 기기에서는 3D 지도를 열 수 없어요. 목록으로 모든 곳을 열 수 있습니다.';
-    for (const id of ['mapBtn', 'hint', 'acornChip', 'mini', 'quest', 'charBox', 'charBox2']) $(id).hidden = true;
+    for (const id of ['mapBtn', 'bagBtn', 'acornChip', 'mini', 'quest', 'charBox', 'charBox2']) $(id).hidden = true;
   };
   $('startBtn').addEventListener('click', UI.start);
-  $('listBtn').addEventListener('click', () => { UI.start(); UI.panel(true); });
+  $('listBtn').addEventListener('click', () => { UI.start(); UI.panel(true, 'stamp'); });
 
-  $('introTitle').textContent = W.name; $('homeLink').href = W.home;
+  $('introTitle').innerHTML = W.name.split(' ').map((v, k) => '<span>' + [...v].map((c, i) => `<i style="--i:${k * 2 + i}">${esc(c)}</i>`).join('') + '</span>').join(' '); $('introTitle').setAttribute('aria-label', W.name); $('homeLink').href = W.home;
   renderChars();
   document.addEventListener('keydown', e => {
     if (certOn) { e.stopPropagation(); if (e.key === 'Escape') closeCert(); return; }
@@ -669,7 +722,7 @@
       return;
     }
     if (e.key !== 'Escape') return;
-    if (setOn) UI.settings(false); else if (viewerOpen) UI.closeViewer(); else if (panelOpen) UI.panel(false);
+    if (bagOn) { e.stopPropagation(); UI.bag(false); } else if (setOn) UI.settings(false); else if (viewerOpen) UI.closeViewer(); else if (panelOpen) UI.panel(false);
   });
   renderPanel();
 
