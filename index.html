@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>수학 섬 여행 · 걸어서 만나는 수학</title>
-<meta name="description" content="여행 친구를 골라 수학 섬들을 건너다니며 도서관의 개념서를 펼치고, 갈톤 보드·주사위·복리 기둥을 직접 체험하고, 문제를 맞혀 도장을 모으는 수학 섬 여행">
+<title>수학 섬 여행 · 하늘에 떠 있는 수학 섬들</title>
+<meta name="description" content="여행 친구를 골라 열기구를 타고 하늘에 떠 있는 수학 섬들을 날아다니며 도서관의 개념서를 펼치고, 갈톤 보드·주사위·복리 기둥을 직접 체험하고, 문제를 맞혀 도장을 모으는 수학 섬 여행">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -368,8 +368,33 @@ body.mapping .stick { display: none; }
 .viewer-bar a { color: var(--ink); font: 12px/1.4 var(--px); text-decoration: none; border: 3px solid var(--line); border-image: var(--f1) 12 12 15 12 / 12px 12px 15px 12px stretch; background: var(--cream) padding-box; padding: 2px 10px 6px; white-space: nowrap; }
 .viewer iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 
+/* ── 하늘 지도(첫 화면)와 3D 체험장 ── body.sky 일 때 하늘 지도 */
+#sky { position: fixed; inset: 0; z-index: 1; display: none; touch-action: none; cursor: grab; outline: none; image-rendering: pixelated; }
+#sky.hot { cursor: pointer; } #sky.drag { cursor: grabbing; }
+#skyLabels { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; display: none; }
+body.sky { background: #cfeadf; }
+body.sky #sky, body.sky #skyLabels { display: block; }
+body.sky #scene, body.sky .stick, body.shot .stick { display: none; }
+body:not(.sky) #quest, body:not(.sky) #mini, body:not(.sky) .zooms, body:not(.sky) .hint, body:not(.sky) #mapBtn, body.mapping .zooms { display: none; }
+#skyBtn { position: fixed; z-index: 5; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); }
+body.sky #skyBtn { display: none; }
+button.quest { cursor: pointer; text-align: left; color: inherit; }
+.zooms .btn { min-width: 40px; justify-content: center; font: 700 16px/1 var(--px); }
+.wl.sky-isl { padding: 2px 10px 4px; }
+.wl.sky-isl b { font: 700 13px/1.35 var(--px); }
+.wl.sky-isl.done::after { content: "★"; color: #ffe07a; font: 700 12px/1 var(--px); }
+.wl.sky-isl.tiny { padding: 0 7px 2px; } .wl.sky-isl.tiny b { font-size: 12px; }
+.wl.sky-isl.shut { opacity: .82; }
+.wl.tag.folk { padding: 0 6px 1px; font-size: 11px; }
+.wl.tag.ask { padding: 0 6px 1px; font-weight: 700; }
+.wl.tag.arc { font-size: 11px; }
+
 @media (max-width: 700px) {
   body { font-size: 16px; }
+  .zooms { display: none !important; }
+  body.carded #mini, body.carded .hud-btns.tools, body.boarded .prompt .kicker, body.boarded .prompt .text, body.boarded .prompt .chips, body.boarded .prompt .scr span { display: none; }      /* 휴대폰: 카드가 떠 있을 때는 건물이 보이게 비켜 줌 */
+  body.carded .toast { top: 128px; } body.carded .banner { top: 200px; }
+  #skyBtn { top: auto; left: 10px; transform: none; top: 100px; padding: 6px 12px 12px; }
   .setbox { top: auto; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; max-height: 72vh; }
   .status { width: 222px; padding: 7px 7px 12px; gap: 7px; }
   .status .face { width: 50px; height: 50px; }
@@ -425,9 +450,11 @@ body.mapping .stick { display: none; }
 }
 </style>
 </head>
-<body>
+<body class="sky">
 
-<canvas id="scene" tabindex="0" aria-label="수학 섬 여행 3D 지도. 방향키나 WASD로 걷고, 가까이 간 곳에서 E 키로 열고 Q 키로 도장 문제를 풉니다. 「수첩」 단추로 모든 장소와 책을 목록에서 바로 열 수도 있습니다."></canvas>
+<canvas id="sky" tabindex="0" aria-label="수학 섬 여행 하늘 지도. 끌거나 방향키로 하늘을 옮기고 휠이나 더하기·빼기 키로 확대합니다. 섬이나 장소를 누르면 그곳으로 날아가고, E 키로 열고 Q 키로 도장 문제를 풉니다. 「수첩」 단추로 모든 장소와 책을 목록에서 바로 열 수도 있습니다."></canvas>
+<div id="skyLabels" aria-hidden="true"></div>
+<canvas id="scene" tabindex="0" aria-label="3D 체험장. 카드의 단추로 체험하고, 끌어서 둘러봅니다. Esc 키를 누르면 하늘 지도로 돌아갑니다."></canvas>
 <div id="labels" aria-hidden="true"></div>
 
 <div class="hud hud-left">
@@ -439,19 +466,20 @@ body.mapping .stick { display: none; }
       <div class="st-row" id="acornChip"><span class="lb">도토리</span><span class="bar acorn"><i id="stAcornFill"></i></span><span class="num"><span id="acornN">0</span><small id="stNext"></small></span></div>
     </div>
   </div>
-  <div class="quest frame" id="quest">
+  <button class="quest frame" id="quest" type="button" title="다음 목표로 날아가기">
     <svg id="qArrow" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M3 0h1v1h1v1h1v1H4v4H3V3H1V2h1V1h1z"/></svg>
     <span class="q-lb">다음 목표</span><b id="qName"></b><span id="qDist"></span>
-  </div>
+  </button>
 </div>
 
 <div class="hud hud-right">
   <div class="hud-btns">
-    <button class="btn" id="mapBtn" type="button" aria-pressed="false" data-ic="map"><kbd>M</kbd>지도</button>
+    <button class="btn" id="mapBtn" type="button" aria-pressed="false" data-ic="map"><kbd>M</kbd>전체</button>
     <button class="btn" id="noteBtn" type="button" aria-expanded="false" data-ic="book">수첩<span class="n" id="noteCount"></span></button>
   </div>
-  <canvas id="mini" width="128" height="100" title="작은 지도 — 누르면 큰 지도"></canvas>
-  <div class="hud-btns"><button class="btn sm" id="setBtn" type="button" aria-expanded="false" aria-controls="setBox" title="낮·밤, 날씨, 소리, 계절" data-ic="gear">설정</button><button class="btn sm" id="sitBtn" type="button" data-ic="sit"><kbd>Z</kbd>앉기</button><button class="btn sm" id="waveBtn" type="button" data-ic="wave"><kbd>X</kbd>인사</button><button class="btn sm" id="snapBtn" type="button" title="기념사진 찍기" data-ic="camera"><kbd>P</kbd>사진</button></div>
+  <canvas id="mini" width="128" height="100" title="작은 지도 — 누르면 그 자리로"></canvas>
+  <div class="hud-btns zooms"><button class="btn sm" id="zoomOut" type="button" aria-label="멀리 보기">−</button><button class="btn sm" id="zoomIn" type="button" aria-label="가까이 보기">+</button></div>
+  <div class="hud-btns tools"><button class="btn sm" id="setBtn" type="button" aria-expanded="false" aria-controls="setBox" title="낮·밤, 날씨, 소리, 계절" data-ic="gear">설정</button><button class="btn sm" id="sitBtn" type="button" data-ic="sit"><kbd>Z</kbd>쉬기</button><button class="btn sm" id="waveBtn" type="button" data-ic="wave"><kbd>X</kbd>인사</button><button class="btn sm" id="snapBtn" type="button" title="기념사진 찍기" data-ic="camera"><kbd>P</kbd>사진</button></div>
 </div>
 
 <section class="setbox frame" id="setBox" hidden aria-label="설정">
@@ -464,6 +492,7 @@ body.mapping .stick { display: none; }
   <div class="set-row"><span>계절</span><div class="hats" id="seasonList"></div></div>
   <p class="note" id="seasonNote"></p>
 </section>
+<button class="btn primary" id="skyBtn" type="button">← 하늘 섬으로</button>
 <div class="stick" id="stick" hidden aria-hidden="true"><i></i></div>
 
 <div class="board-big" id="boardBig" hidden role="dialog" aria-label="칠판 크게 보기"><canvas id="bigScreen"></canvas><span>아무 곳이나 누르면 닫혀요</span></div>
@@ -483,13 +512,13 @@ body.mapping .stick { display: none; }
 </section>
 
 <div class="hint frame" id="hint">
-  <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 땅을 눌러 걷기</div>
-  <div><kbd>Space</kbd> 깡충 · 드래그로 둘러보기 · 휠로 확대</div>
-  <div><kbd>E</kbd> 열기 · <kbd>Q</kbd> 도장 문제 · <kbd>M</kbd> 지도</div>
-  <div><kbd>Z</kbd> 앉기 · <kbd>X</kbd> 인사 · <kbd>P</kbd> 사진</div>
+  <div>하늘을 <b>끌어서</b> 옮기고 <b>휠</b>로 확대해요</div>
+  <div>섬·건물·주민·도토리를 <b>눌러</b> 보세요</div>
+  <div><kbd>M</kbd> 전체 보기 · <kbd>E</kbd> 열기 · <kbd>Q</kbd> 도장 문제</div>
+  <div><kbd>X</kbd> 인사 · <kbd>Z</kbd> 쉬기 · <kbd>P</kbd> 사진</div>
 </div>
 
-<div class="map-note frame" id="mapNote" hidden><span>섬 이름을 누르면 크게 · 장소를 누르면 그 앞으로</span><span class="zoom"><button class="btn sm" id="mapOut" type="button" aria-label="지도 작게">−</button><button class="btn sm" id="mapIn" type="button" aria-label="지도 크게">+</button></span><button class="btn sm" id="linkBtn" type="button" aria-pressed="false"><kbd>C</kbd>이어진 개념 보기</button></div>
+<div class="map-note frame" id="mapNote" hidden><span>섬을 누르면 그곳으로 날아가요</span><span class="zoom"><button class="btn sm" id="mapOut" type="button" aria-label="지도 작게">−</button><button class="btn sm" id="mapIn" type="button" aria-label="지도 크게">+</button></span><button class="btn sm" id="linkBtn" type="button" aria-pressed="false"><kbd>C</kbd>이어진 개념 보기</button></div>
 <div class="banner" id="banner" aria-hidden="true"><b id="bTitle"></b><span id="bSub"></span></div>
 <div class="toast frame dark" id="toast" role="status"></div>
 
@@ -497,19 +526,18 @@ body.mapping .stick { display: none; }
   <div class="intro-card frame">
     <p class="kicker" id="introOwner">MATH LAB</p>
     <h1 id="introTitle">수학 섬 여행</h1>
-    <p>다리를 건너 수학 섬들을 여행해요. 섬은 배우는 순서대로 이어져요. 공통수학 섬의 포물선 분수대와 함수 기계를 지나면 대수·미적분Ⅰ·확률과 통계 섬이, 그 너머에 경제 수학·인공지능 수학 섬과 발명가의 섬이 나옵니다. 장소마다 문제를 맞히면 도장이 찍히고 도토리가 모여요.</p>
+    <p>열기구를 타고 하늘에 떠 있는 수학 섬들을 여행해요. 섬은 배우는 순서대로 다리로 이어져요. 공통수학 섬의 포물선 분수대와 함수 기계를 지나면 대수·미적분Ⅰ·확률과 통계 섬이, 그 너머에 경제 수학·인공지능 수학 섬과 발명가의 섬이 나옵니다. 장소마다 문제를 맞히면 도장이 찍히고 도토리가 모여요.</p>
     <div id="charBox">
       <h2>함께 떠날 친구 고르기</h2>
       <div class="chars" id="charList" role="group" aria-label="여행 친구"></div>
     </div>
     <dl class="keys">
-      <dt>걷기</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · 방향키 · 땅 누르기</dd>
-      <dt>깡충</dt><dd><kbd>Space</kbd></dd>
-      <dt>둘러보기</dt><dd>드래그 · 휠(두 손가락)로 확대</dd>
-      <dt>열기</dt><dd>가까이 가서 <kbd>E</kbd></dd>
-      <dt>도장</dt><dd>가까이 가서 <kbd>Q</kbd> — 문제를 맞히면 쾅</dd>
-      <dt>쉬기</dt><dd><kbd>Z</kbd> 앉기 · <kbd>X</kbd> 인사</dd>
-      <dt>지도</dt><dd><kbd>M</kbd> · 「설정」에서 낮·밤, 날씨, 계절 바꾸기</dd>
+      <dt>둘러보기</dt><dd>하늘을 끌기 · 방향키 · 휠(두 손가락)로 확대</dd>
+      <dt>날아가기</dt><dd>가고 싶은 섬이나 건물을 누르기</dd>
+      <dt>체험</dt><dd>카드의 「체험하러 가기」 · 「들어가기」 <kbd>E</kbd></dd>
+      <dt>도장</dt><dd>카드의 「도장 문제 풀기」 <kbd>Q</kbd> — 맞히면 쾅</dd>
+      <dt>줍기</dt><dd>섬에 떨어진 도토리를 누르기</dd>
+      <dt>전체</dt><dd><kbd>M</kbd> 모든 섬 보기 · 「설정」에서 낮·밤, 날씨, 계절</dd>
     </dl>
     <div class="row">
       <button class="btn primary" id="startBtn" type="button" disabled>섬을 띄우는 중…</button>
@@ -577,7 +605,7 @@ body.mapping .stick { display: none; }
       <p class="state" id="teachMsg" role="status"></p>
     </form>
     <div id="teachBody" hidden>
-      <p class="q">열어 둘 섬을 고르세요. 닫은 섬은 흐릿하게 보이고, 다리에 울타리가 서서 「준비 중」이 됩니다.</p>
+      <p class="q">열어 둘 섬을 고르세요. 닫은 섬은 구름에 가려 흐릿하게 보이고 「준비 중」이 됩니다.</p>
       <p class="state" id="teachFrom"></p>
       <ul class="tlist" id="teachList"></ul>
       <p class="warn" id="teachWarn" role="status"></p>
@@ -665,6 +693,9 @@ body.mapping .stick { display: none; }
 <script src="js/gate.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/px.js"></script>
+<script src="js/iso.js"></script>
+<script src="js/skydeco.js"></script>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
 <script type="module" src="js/world.js"></script>
 </body>

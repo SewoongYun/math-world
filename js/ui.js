@@ -161,8 +161,8 @@
     { id: 'acorns', name: '도토리 수집가', text: '섬에 떨어진 도토리를 모두 줍기', of: () => [Object.keys(state.acorns).length, UI.acornAll || 0] },
     { id: 'review', name: '복습왕', text: '도장 받은 곳의 문제를 한 번 더 맞히기', of: c => [quizPlaces().filter(p => state.review[p.id]).length, c.stampsAll] },
     { id: 'hello', name: '다정한 여행자', text: '동물 친구 다섯에게 인사하기', of: () => [Object.keys(state.did.hello || {}).length, 5] },
-    { id: 'rest', name: '쉬어 가기', text: '긴 의자에 앉아 쉬기', of: () => [state.did.rest ? 1 : 0, 1] },
-    { id: 'night', name: '밤 산책', text: '밤에 다리를 걸어서 건너기', of: () => [state.did.night ? 1 : 0, 1] },
+    { id: 'rest', name: '쉬어 가기', text: '열기구나 벤치에서 잠깐 쉬기', of: () => [state.did.rest ? 1 : 0, 1] },
+    { id: 'night', name: '밤 비행', text: '밤하늘을 날아 다른 섬으로 가기', of: () => [state.did.night ? 1 : 0, 1] },
     { id: 'photo', name: '사진 작가', text: '섬의 큰 상징물 앞에서 기념사진 찍기', of: () => [state.did.photo ? 1 : 0, 1] },
     { id: 'helper', name: '믿음직한 이웃', text: '섬 주민의 부탁을 모두 들어주기', of: () => [UI.quests().filter(v => state.quest[v.kind] === 2).length, UI.quests().length] }
   ];
@@ -421,7 +421,7 @@
       $('askList').innerHTML = qs.map(v => {
         const s = state.quest[v.kind] || 0, p = UI.questProg(v);
         return `<li style="--c:#d1493f"><span class="slot${s === 2 ? ' got' : ''}" aria-hidden="true">${s === 2 ? '♥' : s ? '!' : ''}</span>
-        <span><b>${esc(v.name)}</b><small>${s ? esc(v.ask.short || '부탁') : '말을 걸어 부탁을 들어 보세요'}</small></span>
+        <span><b>${esc(v.name)}</b><small>${s ? esc(v.ask.short || '부탁') : '주민을 눌러 부탁을 들어 보세요'}</small></span>
         <span class="go"><b class="cnt">${s === 2 ? '해결' : s ? (p[0] >= p[1] ? '알리러 가기' : p[0] + ' / ' + p[1]) : ''}</b></span></li>`;
       }).join(''); }
     $('featN').textContent = UI.featCount() + ' / ' + UI.feats.length;
