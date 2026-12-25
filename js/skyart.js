@@ -2,6 +2,7 @@
    땅의 자리 (x, y) 와 높이 z 를 2:1 비스듬한 화면에 찍습니다. x 는 오른쪽 아래, y 는 왼쪽 아래로 자랍니다.
    섬 하나 = 그림 한 장(can) + 밤에 빛나는 점(glow) + 움직이는 것(lives). 화면에 놓고 움직이는 일은 sky.js 가 합니다.
    장소의 모양은 data/world.js 의 kind 로, 땅의 모양은 섬 id(없으면 theme)로 고릅니다. */
+import skyplace from './skyplace.js';
 const { pencil, sheet, dk, lt, hash, noise, mix, FOL } = window.ISO, { D } = window.SKYDECO, TAU = Math.PI * 2;
 const INK = '#2f2b2a', CR = '#fbf3df', WOOD = '#8a5f45', DARK = '#5a3b32', RED = '#d65442', TEAL = '#4e8f98', GOLD = '#e8b84a', STONE = '#dccda9';
 const R = Math.round;
@@ -238,15 +239,24 @@ const COTTAGE = { top: 60, draw(I, i) { cottage(I, ['#5f9c98', '#d98a5e', '#8f86
 const SPRING = { top: 56, draw(I) { I.cyl(39, 39, 0, 20, 5, '#e9dcc0', { t: '#f6ecd4' }); I.disc(39, 39, 17, 6, (x, y) => water('#7fcbd8')(x + 40, y + 40)); I.cyl(39, 39, 5, 4, 18, '#fbf3df'); I.cyl(39, 39, 22, 9, 3, '#e9dcc0', { t: '#a9e2ea' }); const [a, b] = I.pr(39, 39, 28).map(R); I.P.grid(['#######', '##....#', '.##....', '..##...', '...##..', '..##...', '.##....', '##....#', '#######'].flatMap(r => [r, r]).map(r => [...r].map(c => c + c).join('')), { '#': GOLD }, a - 7, b - 18); }, live(P, t, pr) { for (let i = 0; i < 26; i++) { const k = (i / 26 + t * .5) % 1, d = i % 2 ? 1 : -1, [a, b] = pr(39 + d * (7 + k * 8), 39 - d * (7 + k * 8) * .2 + (i % 3) * 3 - 3, 25 - k * k * 19 + k * 3); P.r(a, b, 2, 2, i % 3 ? '#c8f0f6' : '#ffffff'); } } };
 
 /* ── 섬 한 장 ── */
-const SLOT = { 1: [[0, -.14]], 2: [[-.32, -.08], [.32, -.08]], 3: [[0, -.38], [-.38, .02], [.38, .02]], 4: [[0, -.46], [-.44, -.02], [.44, -.02], [0, .4]] };
-const LOW = new Set(['dice', 'interest', 'descent', 'tangent', 'machine', 'fountain']);
-export const sizeOf = (r, n) => R(Math.max(130 + r * 8.2, 170 + n * 58) / 2) * 2;
+/* 물건 수에 따라 앉히는 자리 [오른쪽, 아래] — 뒤에서 앞으로. 가운데 마당은 늘 비워 둠 */
+const SLOT = {
+  1: [[0, -.14]], 2: [[-.34, -.08], [.34, -.08]], 3: [[0, -.42], [-.46, .04], [.46, .04]],
+  4: [[-.29, -.31], [.29, -.31], [-.29, .31], [.29, .31]],
+  5: [[0, -.46], [-.36, -.2], [.36, -.2], [-.25, .33], [.25, .33]],
+  6: [[0, -.48], [-.3, -.3], [.3, -.3], [-.5, .01], [-.29, .31], [.29, .31]],
+  7: [[0, -.48], [-.3, -.3], [.3, -.3], [-.49, .01], [.49, .01], [-.29, .31], [.29, .31]]
+};
+/* 작은 체험 집 마흔여덟 채 (skyplace.js) */
+Object.assign(PLACE, skyplace({ door, wl, wr, chim, pole, PK, BT, BR, awning, bunting, acornAt, smoke, puff, flag, sand, water, lit: () => LIT }));
+const LOW = new Set(['dice', 'interest', 'descent', 'tangent', 'machine', 'fountain', ...Object.keys(PLACE).filter(k => PLACE[k].low)]);
+export const sizeOf = (r, n) => R(Math.max(130 + r * 8.2, [300, 300, 340, 400, 452, 500, 540, 572][Math.min(7, n)]) / 2) * 2;
 /* i: { id, theme, S, open, places: [장소…], mark: 상징물 이름, ends: [[dx, dy]… 다리가 뻗는 쪽(화면)], acorns: [id…], folk: 수 } */
 export function island(i) {
   const L = lookOf(i, i.season), S = i.S, c = S / 2, seed = [...i.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7) & 1023, HEAD = 176, DEP = R(84 + S * .3), W = S * 2 + 60, H = HEAD + S + DEP + 40, ox = S + 30, oy = HEAD + c, CX = ox, CY = oy - c;
   const wash = i.open ? q => q : q => mix(q, '#e9e6e0', .56);
   const mask = new Uint8Array(S * S);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = (x + .5 - c) / c, v = (y + .5 - c) / c, a = Math.atan2(v, u), r = (Math.abs(u) ** 2.6 + Math.abs(v) ** 2.6) ** (1 / 2.6), lim = .97 - noise(Math.cos(a) * 2.3 + 9 + seed, Math.sin(a) * 2.3 + 9, 3) * .15 - noise(Math.cos(a) * 13 + 40, Math.sin(a) * 13 + 40 + seed, 4) * .03; mask[y * S + x] = r < lim ? 1 : 0; }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = (x + .5 - c) / c, v = (y + .5 - c) / c; if (u * u + v * v < .62) { mask[y * S + x] = 1; continue; } if (Math.abs(u) > .971 || Math.abs(v) > .971) continue; const a = Math.atan2(v, u), r = (Math.abs(u) ** 2.6 + Math.abs(v) ** 2.6) ** (1 / 2.6), lim = .97 - noise(Math.cos(a) * 2.3 + 9 + seed, Math.sin(a) * 2.3 + 9, 3) * .15 - noise(Math.cos(a) * 13 + 40, Math.sin(a) * 13 + 40 + seed, 4) * .03; mask[y * S + x] = r < lim ? 1 : 0; }
   const ins = (x, y) => x >= 0 && y >= 0 && x < S && y < S && mask[(y | 0) * S + (x | 0)] === 1, deep = (x, y, m) => ins(x - m, y) && ins(x + m, y) && ins(x, y - m) && ins(x, y + m);
   const gd = (a, b) => [c + b * c + a * c, c + b * c - a * c], px = (x, y, z = 0) => [CX + x - y - ox, CY + (x + y) / 2 - z - oy];                 // px: 섬 가운데에서 잰 화면 자리
   /* 다리가 닿는 자리 */
@@ -255,15 +265,15 @@ export function island(i) {
   const things = i.places.map(p => ({ id: p.id, kind: PLACE[p.kind] ? p.kind : 'house', A: PLACE[p.kind] || PLACE.house, x0: p.at[0], tall: LOW.has(p.kind) ? 0 : 1 }));
   if (i.mark && MARK[i.mark]) things.push({ mark: i.mark, A: MARK[i.mark], x0: -1e3, tall: 3 });
   if (i.id === 'home') things.push({ deco: 0, A: COTTAGE, tall: 2, x0: 0 }, { deco: 1, A: COTTAGE, tall: 2, x0: 1 });
-  const slots = (SLOT[Math.min(4, things.length)] || []).slice(); things.length = Math.min(things.length, 4); things.sort((a, b) => b.tall - a.tall || a.x0 - b.x0);
-  if (things.length === 4) { const f = things.pop(), m = things.slice(1).sort((a, b) => a.x0 - b.x0); things.length = 1; things.push(...m, f); }
+  things.length = Math.min(things.length, 7); const slots = SLOT[things.length] || []; things.sort((a, b) => b.tall - a.tall || a.x0 - b.x0);
   const K = things.length === 1 ? 1.65 : BK;                 // 하나뿐인 섬에서는 그것을 크게
   things.forEach((t, n) => { [t.x, t.y] = gd(...slots[n]); t.k = K; t.bx = t.x - FOOT * K / 2; t.by = t.y - FOOT * K / 2; });
   if (i.id === 'home') things.push({ A: SPRING, x: c, y: c + 6, bx: c - FOOT * .5, by: c + 6 - FOOT * .5, k: 1, small: 34, still: true });
   /* 길: 가운데 마당에서 다리와 장소 앞으로 */
-  const hub = [c + (things.length === 1 ? 46 : 8), c + (things.length === 1 ? 46 : 8)], HR = i.id === 'home' ? 50 : 24, seg = [...ends.map(e => [hub, [e.x, e.y]]), ...things.filter(t => !t.still).map(t => [hub, [t.x, t.y + 46]])];
-  const segD = (x, y) => { let m = 1e9; for (const [a, b] of seg) { const ux = b[0] - a[0], uy = b[1] - a[1], l = ux * ux + uy * uy || 1, k = Math.max(0, Math.min(1, ((x - a[0]) * ux + (y - a[1]) * uy) / l)); m = Math.min(m, Math.hypot(x - a[0] - ux * k, y - a[1] - uy * k)); } return m; };
-  const road = new Uint8Array(S * S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (mask[y * S + x]) { const q = segD(x, y) + noise(x / 14, y / 14, 8) * 5 - 2.5; road[y * S + x] = q < 7.5 || Math.hypot(x - hub[0], y - hub[1]) < HR ? 1 : 0; }
+  const hub = [c + (things.length === 1 ? 46 : 8), c + (things.length === 1 ? 46 : 8)], HR = i.id === 'home' ? 50 : things.length > 4 ? 34 : 26, seg = [...ends.map(e => [hub, [e.x, e.y]]), ...things.filter(t => !t.still).map(t => [hub, [t.x, t.y + 46]])];
+  const line = seg.map(([a, b]) => { const ux = b[0] - a[0], uy = b[1] - a[1]; return [a[0], a[1], ux, uy, ux * ux + uy * uy || 1]; });
+  const segD = (x, y) => { let m = 1e18; for (const q of line) { const X = x - q[0], Y = y - q[1]; let k = (X * q[2] + Y * q[3]) / q[4]; k = k < 0 ? 0 : k > 1 ? 1 : k; const p = X - q[2] * k, r = Y - q[3] * k, d = p * p + r * r; if (d < m) m = d; } return Math.sqrt(m); };
+  const road = new Uint8Array(S * S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (mask[y * S + x]) { const q = segD(x, y); road[y * S + x] = q < 5 || (q < 10 && q + noise(x / 14, y / 14, 8) * 5 - 2.5 < 7.5) || (x - hub[0]) ** 2 + (y - hub[1]) ** 2 < HR * HR ? 1 : 0; }
   const isR = (x, y) => x >= 0 && y >= 0 && x < S && y < S && road[(y | 0) * S + (x | 0)] === 1;
   const main = new Buf(W, H), lit = new Buf(W, H), sB = new Buf(W, H), sL = new Buf(W, H);
   const T = pencil(main, CX, CY), Q = pencil(sB, CX, CY); LIT = pencil(sL, CX, CY);

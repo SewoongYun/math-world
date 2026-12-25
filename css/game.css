@@ -53,7 +53,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; background: var(--
 .frac .fd { padding: .1em .24em 0; }
 
 /* ── 풍경 속에 띄우는 이름 ── */
-#labels { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+#labels { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; } .intro #labels { visibility: hidden; }
 .wl { position: absolute; left: 0; top: 0; white-space: nowrap; font: 14px/1.3 var(--px); will-change: transform; }
 /* 체험하는 곳: 동그란 표시 하나. 가까이 가거나 가리키면 이름이 나옴 */
 .wl.plate { display: flex; align-items: center; }
@@ -185,6 +185,17 @@ body:not(.sky) .apps .skyonly { opacity: .35; pointer-events: none; }
 .slot.got { background: var(--c); color: #fff; transform: rotate(-9deg); }
 .noquiz .slot { opacity: .45; }
 .plist .dot { width: 30px; height: 36px; margin-left: 10px; background: var(--c); clip-path: var(--k2); }
+/* 수첩의 섬 묶음 */
+.isles { display: grid; gap: 8px; margin-top: 10px; }
+.isles summary { display: grid; grid-template-columns: 1fr 74px 52px; gap: 10px; align-items: center; min-height: 46px; padding: 9px 14px 11px; background: var(--tint); clip-path: var(--k4); cursor: pointer; list-style: none; }
+.isles summary::-webkit-details-marker { display: none; }
+.isles summary:hover { background: #fbeeb8; } .isles summary:focus-visible { outline: none; background: var(--hi); }
+.isles summary b { font: 18px/1.35 var(--px); font-weight: 400; } .isles summary small { font: 16px/1.2 var(--px); color: var(--sub); text-align: right; white-space: nowrap; } .isles summary small.done { color: var(--green); }
+.isles .bar { height: 10px; background: #e2d3a8; clip-path: var(--k2); } .isles .bar i { display: block; height: 100%; background: var(--green); }
+.isles details[open] summary { background: var(--hi); } .isles .plist { padding: 4px 4px 8px; }
+.teach-card .std { max-height: 300px; overflow: auto; padding-right: 6px; } .teach-card .std h4 { margin: 12px 0 4px; font: 17px/1.4 var(--px); }
+.teach-card .std ul { list-style: none; margin: 0; padding: 0; } .teach-card .std li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 6px 0; border-top: 2px dotted #e8d9b2; font: 15px/1.45 var(--px); }
+.teach-card .std b { font-weight: 400; } .teach-card .std span { color: var(--green); white-space: nowrap; } .teach-card .std small { grid-column: 1 / -1; font-size: 13px; color: var(--sub); }
 .note, .panel .foot { margin: 10px 0 0; font: 14px/1.5 var(--px); color: var(--sub); }
 .panel .foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 26px 0 0; } .panel .foot span { width: 100%; } .panel .foot a { color: var(--ink); }
 #certBtn { width: 100%; margin: 0 0 14px; font-size: 20px; }
@@ -368,10 +379,10 @@ body.sky #scene { display: none; } body.intro #skyLabels { visibility: hidden; }
 #lab3 { position: absolute; right: 14px; top: 14px; font-size: 18px; background: var(--bub); }
 #lab3:hover, #lab3:focus-visible { background: var(--hi); }
 .lab-tx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.lab-tx span { position: absolute; left: 0; top: 0; white-space: nowrap; font: 14px/1.2 var(--px); color: var(--ink); }
+.lab-tx > span { position: absolute; left: 0; top: 0; white-space: nowrap; font: 14px/1.2 var(--px); color: var(--ink); }
 .lab-tx .lite { color: #fff; } .lab-tx .gold, .lab-tx .blue, .lab-tx .red, .lab-tx .lab, .lab-tx .tag { padding: 3px 8px 5px; clip-path: var(--k2); }
 .lab-tx .gold { background: #ffd866; } .lab-tx .blue { color: #fff; background: #2f6ea3; } .lab-tx .red { color: #fff; background: #b9432f; } .lab-tx .lab { background: rgba(255, 248, 226, .9); } .lab-tx .tag { background: #5b4033; color: #fff; }
-.lab-tx.big span { font-size: 18px; } .lab-tx.small span { font-size: 12px; } .lab-tx.small .tag, .lab-tx.small .red { padding: 2px 5px 3px; }
+.lab-tx.big > span { font-size: 18px; } .lab-tx.small > span { font-size: 12px; } .lab-tx .frac { font-size: .82em; margin: 0 2px; } .lab-tx.small .tag, .lab-tx.small .red { padding: 2px 5px 3px; }
 .lab-side { width: 380px; flex: none; display: grid; gap: 14px; }
 .lab-say { display: flex; align-items: flex-end; gap: 4px; }
 .lab-say span img { display: block; width: auto; height: 96px; image-rendering: pixelated; }
@@ -396,7 +407,7 @@ body.sky #scene { display: none; } body.intro #skyLabels { visibility: hidden; }
 table.vals { width: 100%; border-spacing: 0; text-align: left; } .vals th { font-weight: 400; color: var(--sub); }
 .lab-end dl { margin: 0; font: 18px/1.5 var(--px); } .lab-end dt { font-size: 14px; color: var(--sub); } .lab-end dd { margin: 0 0 8px; } .lab-end dd b { font-weight: 400; color: var(--redt); }
 .lab-end p { margin: 0; font: 16px/1.65 var(--px); } .lab-end .key { margin-top: 12px; padding: 9px 14px 11px; background: var(--hi); clip-path: var(--k4); }
-.lab-side .row { margin: 0; } .lab-side .state:empty { display: none; } .lab-go { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.lab-side .row { display: contents; } .lab-side .state:empty { display: none; } .lab-go { display: flex; flex-wrap: wrap; gap: 8px; justify-self: end; position: sticky; bottom: 12px; z-index: 1; } .lab-go:not(:has(button:not([hidden]))) { display: none; }
 .lab-side .state { color: color-mix(in srgb, var(--c) 45%, #33241c); }
 .lab-side .row .btn { background: var(--bub); font-size: 18px; } .lab-side .row .btn.primary:enabled { background: var(--hi); font-size: 20px; }
 body.labbing #skyLabels { visibility: hidden; }
@@ -408,7 +419,7 @@ body.labbing #skyLabels { visibility: hidden; }
 .big .lab-hint { display: block; } .lab-hint { display: none; position: absolute; left: 26px; bottom: 74px; margin: 0; color: #5b4033; font: 16px/1.4 var(--px); pointer-events: none; }
 @media (max-width: 920px) {
   .lab-card { padding: 12px 0 18px; } .lab-head { flex-wrap: wrap; gap: 10px 18px; margin: 0 62px 0 14px; } .lab-card > .x { top: 12px; right: 12px; }
-  .lab-body { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 14px; } .lab-view { align-self: center; clip-path: none; } .lab-side { width: auto; margin: 0 14px; }
+  .lab-body { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 14px; } .lab-view { align-self: center; clip-path: none; } .lab-card:not(.big) .lab-view { position: sticky; top: 0; z-index: 2; } .lab-side { width: auto; margin: 0 14px; } .lab-go { bottom: 14px; }
   .big .lab-side { left: 0; right: 0; bottom: 10px; max-height: 46%; } .big #lab3 { left: auto; right: 12px; bottom: auto; top: 66px; padding: 7px 10px 9px; font-size: 14px; } .big .lab-hint { display: none; } .big .lab-head { padding: 12px 0; margin: 0 62px 0 14px; } .big .lab-say span, .big .vals, .big .lab-side:has(#labPlay:not([hidden])) .lab-say { display: none; }
 }
 
@@ -428,11 +439,20 @@ body.labbing #skyLabels { visibility: hidden; }
   #startBtn { font-size: 27px; padding: 12px 34px 15px; }
   .bag { place-items: center; padding: 16px; } .panel { padding: 16px 12px 30px; } .pass { padding: 14px; margin-right: 40px; gap: 14px; } .pass .face { width: 78px; height: 78px; } .pass .face img { width: 66px; height: 66px; } .pass b { font-size: 24px; } .pass p { font-size: 14px; } .tabs { margin-left: 8px; gap: 4px; } .tabs button { padding: 8px 12px 14px; font-size: 16px; } .page { padding: 16px 14px 20px; } .plist li { grid-template-columns: 51px 1fr; } .plist .go { grid-column: 2; max-width: none; justify-content: flex-start; } .panel .chars img { width: 44px; height: 44px; }
   .quiz { padding: 34px 10px 16px; } .quiz-card { padding: 34px 22px 24px; } .quiz-card .q { font-size: 18px; } .choices button { font-size: 18px; padding: 10px; } .quiz-card > .x { right: -4px; } .q-result.good { grid-template-columns: 1fr; } .q-result .ink { width: 96px; height: 96px; }
+  .teach-card .std li { grid-template-columns: 1fr; } .teach-card .copyrow { flex-wrap: wrap; } .teach-card .copyrow input { min-width: 0; flex: 1 1 130px; }
   .quiz.lab { padding: 0; } .quiz-card.lab-card { padding: 12px 0 18px; } .quiz-card.lab-card.big { padding: 0; } .quiz-card.lab-card > .x { right: 12px; } .lab-steps button { font-size: 14px; gap: 5px; } .lab-steps i { width: 30px; height: 30px; clip-path: var(--k4); } .lab-steps .now i::before { width: 22px; height: 22px; } .lab-steps li + li { margin-left: 20px; } .lab-steps li + li::before { left: -18px; width: 15px; top: 14px; } .lab-say span img { height: 66px; } .lab-say p { font-size: 18px; padding: 17px 20px 20px; }
   .set-row { grid-template-columns: 48px 1fr; } .set-row > span { font-size: 16px; } .map-note { font-size: 16px; padding: 10px 18px 13px; }
 }
 @media (pointer: coarse) { .near kbd { display: none; } }
 @media (max-height: 620px) and (min-width: 701px) { .logo h1 { font-size: 72px; } }
+/* 낮은 화면(교실 노트북): 체험 창의 글과 간격을 조금씩 줄여 한 화면에 */
+@media (max-height: 780px) and (min-width: 901px) {
+  .lab-card { padding: 12px 26px 12px; } .lab-card > .x { top: 12px; } .lab-body { margin-top: 6px; } .lab-side { width: 400px; gap: 8px; }
+  .lab-say span img { height: 72px; } .lab-say p { font-size: 17px; line-height: 1.42; padding: 14px 20px 17px; } .lab-box { padding: 11px 16px 13px; }
+  .lab-goals { gap: 3px; margin-bottom: 8px; } .lab-goals li { font-size: 15px; } .lab-goals i { width: 23px; height: 23px; } #labCtl { gap: 6px; } .lab-range { font-size: 15px; } .lab-range input { height: 26px; }
+  .lab-btns { gap: 6px; } .lab-btns .btn, .lab-btns .btn.primary { padding: 7px 13px 9px; font-size: 15px; } .lab-side .choices button { padding: 9px 14px 11px 12px; }
+  .lab-end dl { font-size: 17px; line-height: 1.4; } .lab-end dd { margin-bottom: 5px; } .lab-end p { font-size: 15px; line-height: 1.52; } .lab-end .key { margin-top: 8px; padding: 6px 12px 8px; } .lab-side .state { font-size: 15px; } .lab-side .row .btn { padding: 8px 16px 10px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .ob-book, .ob-cover, .opening, .viewer, .panel, .prompt, .intro, .banner, .toast { transition-duration: .01s !important; }
   *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; } #flash.on { animation: none; }

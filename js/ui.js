@@ -180,7 +180,8 @@
     return {
       places: W.places.filter(p => state.places[p.id]).length, placesAll: W.places.length,
       stamps: withQuiz.filter(p => state.stamps[p.id]).length, stampsAll: withQuiz.length,
-      books: Object.keys(state.books).filter(id => UI.findBook(id)).length, booksAll: nb
+      books: Object.keys(state.books).filter(id => UI.findBook(id)).length, booksAll: nb,
+      certAt: Math.min(W.certNeed || Infinity, withQuiz.length)      // 수료증을 받는 도장 수
     };
   };
   /* ── 도전 과제 (수료증을 받은 뒤에도 이어지는 할 거리) ── */
@@ -400,10 +401,10 @@
       if (again) { state.review[qz.p.id] = 1; save(); renderPanel(); }
       res.classList.add('good'); res.classList.toggle('fresh', fresh);
       $('qStampName').textContent = qz.p.name;
-      $('qMsg').textContent = fresh ? '정답! 도장 쾅 · 도토리 +' + REWARD + (n.stamps === n.stampsAll ? ' · 모든 섬의 도장을 모았어요!' : ' (도장 ' + n.stamps + '/' + n.stampsAll + ')') : again ? '정답! 복습 완료 (' + quizPlaces().filter(p => state.review[p.id]).length + '/' + n.stampsAll + ')' : '정답!';
+      $('qMsg').textContent = fresh ? '정답! 도장 쾅 · 도토리 +' + REWARD + (n.stamps === n.stampsAll ? ' · 모든 섬의 도장을 모았어요!' : n.stamps === n.certAt ? ' · 수료증을 받을 만큼 모았어요!' : ' (도장 ' + n.stamps + '/' + n.stampsAll + ')') : again ? '정답! 복습 완료 (' + quizPlaces().filter(p => state.review[p.id]).length + '/' + n.stampsAll + ')' : '정답!';
       $('qWhy').innerHTML = UI.math(qz.q.why || '');
       SFX.play(fresh ? 'stamp' : 'right'); qz.mood = fresh ? 'heart' : 'smile';
-      qz.finale = fresh && n.stamps === n.stampsAll;
+      qz.finale = fresh && (n.stamps === n.stampsAll || n.stamps === n.certAt);
       next.textContent = qz.finale ? '수료증 받으러 가기' : '계속 여행하기'; next.dataset.go = 'close';
     } else {
       res.classList.add('bad'); SFX.play('wrong'); qz.mood = 'drop';
@@ -454,6 +455,9 @@
   bag.addEventListener('click', e => { if (e.target === bag || e.target.closest('.apps button')) UI.bag(false); });
   bag.addEventListener('keydown', e => { const i = apps.indexOf(document.activeElement), d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[e.key]; if (d && i >= 0) { e.preventDefault(); e.stopPropagation(); apps[(i + d + 9) % 9].focus(); } });
   $('askBtn').addEventListener('click', () => UI.panel(true, 'ask')); $('lookBtn').addEventListener('click', () => UI.panel(true, 'look')); $('bookBtn').addEventListener('click', () => UI.panel(true, 'book'));
+  const isleOf = p => W.islands.find(i => i.id === p.on) || W.islands.reduce((m, i) => { const d = Math.hypot(p.at[0] - i.at[0], p.at[1] - i.at[1]) - i.r; return !m || d < m[1] ? [i, d] : m; }, null)[0];
+  let isleOn = null;                                        // 수첩에서 펴 둔 섬
+  $('placeList').addEventListener('toggle', e => { const id = e.target.dataset && e.target.dataset.isle; if (id && isleOn) e.target.open ? isleOn.add(id) : isleOn.delete(id); }, true);
   function renderPanel() {
     checkFeats();
     const c = UI.counts(), a = UI.acorns();
@@ -461,7 +465,7 @@
     $('noteCount').textContent = c.stamps + '/' + c.stampsAll;
     $('stStampN').textContent = c.stamps + '/' + c.stampsAll;
     $('bagDot').hidden = !UI.quests().some(v => state.quest[v.kind] === 1 && (p => p[0] >= p[1])(UI.questProg(v)));      // 다 해낸 부탁이 있으면 가방에 느낌표
-    $('certBtn').hidden = !complete();
+    $('certBtn').hidden = !complete(); $('certLeft').hidden = complete() || !c.stampsAll; $('certLeft').textContent = '도장 ' + (c.certAt - c.stamps) + '개를 더 모으면 수료증을 받아요.';
     { const nx = UI.hats.find(h => h.need > a); $('panelSum').innerHTML = '도토리 ' + a + '개' + (nx ? ' · ' + (nx.need - a) + '개 더 모으면 ' + esc(nx.name) : '') + '<br>체험한 곳 ' + c.places + '곳 · 펼친 책 ' + c.books + '권'; }
     $('hatList').innerHTML = UI.hats.map(h => {
       const open = h.feat ? UI.featDone(h.feat) : a >= h.need;
@@ -483,7 +487,7 @@
         <span><b>${esc(f.name)}</b><small>${esc(f.text)}${hat ? ' · 상: ' + esc(hat.name) : ''}</small></span>
         <span class="go"><b class="cnt">${done ? '달성' : s.n + ' / ' + s.all}</b></span></li>`;
     }).join('');
-    $('placeList').innerHTML = W.places.map(p => {
+    const row = p => {
       const q = UI.hasQuiz(p), got = !!state.stamps[p.id];
       const line = got ? '<span class="done">도장 받음' + (state.review[p.id] ? ' · 복습 완료' : '') + '</span>' : q ? (state.places[p.id] ? '체험했어요 · 문제를 풀면 도장' : UI.needLab(p) ? '체험을 마치면 문제가 열려요' : '문제를 풀면 도장') : esc(p.subject || '');
       return `
@@ -491,7 +495,11 @@
         <span><b>${esc(p.name)}</b><small>${line}${p.url === '' ? ' · 준비 중' : ''}</small></span>
         <span class="go">${UI.has3d ? `<button class="btn sm" data-travel="${esc(p.id)}">가기</button>` : ''}${p.url ? `<button class="btn sm" data-enter="${esc(p.id)}">열기</button>` : ''}${window.LAB && LAB.of(p) ? `<button class="btn sm ${state.places[p.id] ? '' : 'primary'}" data-lab="${esc(p.id)}">체험</button>` : ''}${q && !UI.needLab(p) ? `<button class="btn sm ${got ? '' : 'primary'}" data-quiz="${esc(p.id)}">${got ? '다시' : '문제'}</button>` : ''}</span>
       </li>`;
-    }).join('');
+    };
+    /* 섬마다 접었다 펴는 묶음. 처음에는 아직 도장을 다 못 모은 첫 섬만 펴 둠 */
+    const sets = W.islands.map(i => ({ i, ps: W.places.filter(p => isleOf(p) === i) })).filter(s => s.ps.length), num = s => { const q = s.ps.filter(UI.hasQuiz); return [q.filter(p => state.stamps[p.id]).length, q.length]; };
+    if (!isleOn) { const s = sets.find(s => { const [a, b] = num(s); return a < b; }) || sets[0]; isleOn = new Set(s ? [s.i.id] : []); }
+    $('placeList').innerHTML = sets.map(s => { const [a, b] = num(s), full = b && a === b; return `<details data-isle="${esc(s.i.id)}" ${isleOn.has(s.i.id) ? 'open' : ''}><summary><b>${esc(s.i.name)}</b><span class="bar" aria-hidden="true"><i style="width:${b ? a / b * 100 : 0}%"></i></span><small${full ? ' class="done"' : ''}>${b ? a + ' / ' + b : ''}</small></summary><ul class="plist">${s.ps.map(row).join('')}</ul></details>`; }).join('');
     $('shelfList').innerHTML = W.library.shelves.map(s => `
       <p class="shelf-t" style="--c:${esc(s.color)}">${esc(s.title)}</p>
       <div class="books" style="--c:${esc(s.color)}">${s.books.map(b => `<button data-book="${esc(b.id)}" class="${state.books[b.id] ? 'read' : ''}">${esc(b.title)}</button>`).join('')}</div>`).join('');
@@ -523,7 +531,7 @@
   const certEl = $('cert'), certCv = $('certCanvas');
   let certOn = false;
   UI.certOpen = () => certOn;
-  function complete() { const c = UI.counts(); return c.stampsAll > 0 && c.stamps === c.stampsAll; }
+  function complete() { const c = UI.counts(); return c.stampsAll > 0 && c.stamps >= c.certAt; }
   /* 확인 코드: 이름·받은 날·해낸 도전 과제 수를 섞어 만든 짧은 글자. 교사용 화면에서 맞춰 볼 수 있음 (장난을 막는 정도이고, 교사용 비밀번호를 바꾸면 예전 코드는 맞지 않게 됨) */
   const B36 = n => n.toString(36).toUpperCase(), salt = (W.teacher && W.teacher.pass) || 'math-world';
   const hash5 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ('0000' + B36(h >>> 0)).slice(-5); };
@@ -552,11 +560,9 @@
     g.fillStyle = name ? ink : '#c9b98f'; g.font = f11(36, true); g.fillText(name || '이름을 적어 보세요', 236, 220);
     g.fillStyle = ink; g.fillRect(236, 232, 424, 3);
     g.font = f14; g.fillStyle = ink;
-    ['위 사람은 ' + who.name + josa(who.name, '와', '과') + ' 함께 수학 섬을 여행하며', '여행지 ' + c.stampsAll + '곳의 도장 문제를 모두 풀었으므로', '이 증서를 드립니다.'].forEach((t, i) => g.fillText(t, 236, 264 + i * 24));
-    W.places.filter(UI.hasQuiz).forEach((p, i) => {
-      const x = 60 + i * 42, y = 336; g.fillStyle = ink; g.fillRect(x, y, 34, 34); g.fillStyle = p.color; g.fillRect(x + 3, y + 3, 28, 28);
-      g.fillStyle = '#fff'; g.font = f11(12, true); g.textAlign = 'center'; g.fillText('★', x + 17, y + 22);
-    });
+    ['위 사람은 ' + who.name + josa(who.name, '와', '과') + ' 함께 수학 섬을 여행하며', '여행지 ' + c.stamps + '곳의 도장 문제를 ' + (c.stamps === c.stampsAll ? '모두 ' : '') + '풀었으므로', '이 증서를 드립니다.'].forEach((t, i) => g.fillText(t, 236, 264 + i * 24));
+    { const got = W.places.filter(p => UI.hasQuiz(p) && state.stamps[p.id]), pt = [42, 30, 21, 16].find(q => Math.floor(450 / q) * Math.floor(66 / q) >= got.length) || 16, col = Math.floor(450 / pt), sz = pt > 30 ? pt - 8 : pt - 4, e = pt > 21 ? 3 : 2;      // 받은 도장: 많아질수록 작게 여러 줄로
+      got.forEach((p, i) => { const x = 60 + i % col * pt, y = 322 + (got.length <= col && pt === 42 ? 12 : 0) + Math.floor(i / col) * pt; g.fillStyle = ink; g.fillRect(x, y, sz, sz); g.fillStyle = p.color; g.fillRect(x + e, y + e, sz - e * 2, sz - e * 2); if (pt > 16) { g.fillStyle = '#fff'; g.font = f11(12, true); g.textAlign = 'center'; g.fillText('★', x + sz / 2, y + sz / 2 + 5); } }); }
     { const fd = UI.featCount(), fa = UI.feats.length;                             // 도전 과제: 해낸 만큼 금빛 칸
       g.textAlign = 'right'; g.fillStyle = '#7a6a52'; g.font = f11(12); g.fillText('도전 과제 ' + fd + ' / ' + fa, 660, 346);
       UI.feats.forEach((f, i) => { const x = 663 - (fa - i) * 15, y = 356; g.fillStyle = ink; g.fillRect(x, y, 12, 12); g.fillStyle = state.feat[f.id] ? '#e9b23c' : paper; g.fillRect(x + 2, y + 2, 8, 8); }); }
@@ -569,6 +575,7 @@
   }
   UI.finale = () => {
     if (!complete() || certOn || viewerOpen) return;
+    { const c = UI.counts(); $('certK').textContent = c.stamps === c.stampsAll ? '모든 섬의 도장을 모았어요!' : '도장을 ' + c.stamps + '개 모았어요! 남은 도장은 ' + (c.stampsAll - c.stamps) + '개, 여행은 계속돼요.'; }
     certOn = true; certEl.hidden = false; certEl.setAttribute('aria-hidden', 'false'); UI.panel(false);
     if (UI.onPause) UI.onPause(true);
     drawCert(); if (document.fonts && document.fonts.load) document.fonts.load('48px MW', '수료증').then(() => document.fonts.load('48px MWN', '12')).then(drawCert, () => {});
@@ -643,6 +650,7 @@
     const sn = { spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' };
     $('teachSeason').innerHTML = '<option value="auto">날짜에 맞춰 (오늘은 ' + sn[G.today] + ')</option>' + Object.keys(sn).map(k => '<option value="' + k + '">늘 ' + sn[k] + '</option>').join('');
     $('teachSeason').value = G.seasonPick;
+    $('teachStd').innerHTML = W.islands.map(i => { const ps = W.places.filter(p => isleOf(p) === i && p.std); return ps.length ? `<h4>${esc(i.name)}</h4><ul>${ps.map(p => `<li><b>${esc(p.name)}</b><span>[${esc(p.std)}]</span><small>${esc((p.concepts || []).join(' · '))}</small></li>`).join('')}</ul>` : ''; }).join('');
     teachShow(); $('teachList').querySelector('input:not(:disabled)').focus();
   });
   $('teachList').addEventListener('change', teachShow); $('teachSeason').addEventListener('change', teachShow);
@@ -695,7 +703,7 @@
   const intro = $('intro');
   UI.start = () => { featsReady = true; SFX.start(); intro.classList.add('gone'); document.body.classList.remove('intro'); intro.setAttribute('aria-hidden', 'true'); $('scene').focus(); };
   UI.ready = () => {
-    UI.has3d = true; renderPanel(); const b = $('startBtn'); b.disabled = false; b.textContent = '여행 떠나기'; b.focus();
+    UI.has3d = true; UI.no3d.off && UI.no3d.off(); renderPanel(); const b = $('startBtn'); b.disabled = false; b.textContent = '여행 떠나기'; b.focus();
     let back = null; try { back = sessionStorage.getItem(RKEY); sessionStorage.removeItem(RKEY); } catch (e) {}
     if (back) {                                             // 계절을 바꾸고 돌아온 길: 첫 화면을 건너뛰고 있던 자리에서 이어 감
       UI.start(); UI.toast(SNAME[G.season] + ' 풍경으로 바꿨어요');
@@ -704,7 +712,8 @@
   };
   UI.no3d = why => {
     $('startBtn').hidden = true; $('introState').textContent = why || '이 기기에서는 3D 지도를 열 수 없어요. 목록으로 모든 곳을 열 수 있습니다.';
-    for (const id of ['mapBtn', 'bagBtn', 'acornChip', 'mini', 'quest', 'charBox', 'charBox2']) $(id).hidden = true;
+    const gone = ['mapBtn', 'bagBtn', 'acornChip', 'mini', 'quest', 'charBox', 'charBox2', 'startBtn'].filter(id => !$(id).hidden || id === 'startBtn'); for (const id of gone) $(id).hidden = true;
+    UI.no3d.off = () => { for (const id of gone) $(id).hidden = false; $('introState').textContent = ''; };
   };
   $('startBtn').addEventListener('click', UI.start);
   $('listBtn').addEventListener('click', () => { UI.start(); UI.panel(true, 'stamp'); });
@@ -727,5 +736,7 @@
   renderPanel();
 
   // 3D 가 끝내 뜨지 않으면(라이브러리를 못 받았을 때) 목록만으로 쓰게 하기
-  setTimeout(() => { if (!UI.has3d && !UI.failed) UI.no3d('3D 지도를 불러오지 못했어요. 목록으로 모든 곳을 열 수 있습니다.'); }, 12000);
+  /* 15초 동안 아무 진척이 없을 때만 못 여는 것으로 봄 (느린 컴퓨터에서는 다 여는 데 오래 걸릴 수 있음). 늦게라도 열리면 UI.ready 가 되돌림 */
+  let alive = performance.now(); UI.alive = () => { alive = performance.now(); };
+  { const w = setInterval(() => { if (UI.has3d || UI.failed) clearInterval(w); else if (performance.now() - alive > 15000) { clearInterval(w); UI.no3d('지도를 불러오지 못했어요. 목록으로 모든 곳을 열 수 있습니다.'); } }, 1000); }
 })();

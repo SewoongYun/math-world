@@ -193,6 +193,7 @@
     start() { if (!ensure()) return; if (ctx.state === 'suspended') ctx.resume(); playing = true; tint(); sync(); },   // 여행을 시작할 때(누르는 순간) 부름
     hold(h) { held = !!h; sync(); },                                                                          // 작품을 보는 동안 배경음 멈춤
     set(v) { on = !!v; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {} if (ctx) master.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, .03); sync(); },
+    note(f, dur = 1.1, vol = .14) { if (!on || !ctx || ctx.state !== 'running') return; const t = ctx.currentTime + .005; try { tone('triangle', f, 0, t, dur, vol); tone('sine', f * 2, 0, t, dur * .6, vol * .3); tone('sine', f * 3, 0, t, dur * .35, vol * .12); } catch (e) {} },      // 줄 뜯는 소리: 진동수 f
     play(name) { if (!on || !ctx || ctx.state !== 'running' || document.hidden || !FX[name]) return; try { FX[name](ctx.currentTime + .005); } catch (e) {} }
   };
 })();

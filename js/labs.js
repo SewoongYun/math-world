@@ -31,6 +31,7 @@
   const burst = (S, x, y, n, cs) => { for (let i = 0; i < n; i++) Bits(S).push({ x, y, vx: (Math.random() - .5) * 90, vy: -30 - Math.random() * 70, t: 0, c: cs[i % cs.length] }); };
   const bits = (P, S, dt) => { for (const b of Bits(S)) { b.t += dt; b.vy += 170 * dt; b.x += b.vx * dt; b.y += b.vy * dt; P.r(b.x, b.y, 2, 2, b.c); } S.bits = S.bits.filter(b => b.t < .9 && b.y < H); };
   const PARTY = ['#f0bd4a', '#ee7f6b', '#8fcf6a', '#7fc4ea', '#ffffff'];
+  LAB.kit = { hash, noise, mix, dk, lt, W, H, R, TAU, INK, CR, WOOD, WD, RED, GOLD, BLUE, ORG, LEAF, G, clamp, lerp, fx, num, row, list, box, wood, ballAt, cloud, flower, tree, flag, who, me, burst, bits, PARTY };      // js/labs/*.js 의 체험들이 같이 쓰는 도구
 
   /* 어느 체험에나 깔리는 배경: 하늘·구름·먼 돌섬, 그리고 떠 있는 섬의 풀밭 (계절 따라) */
   LAB.scene = (P, o) => {
@@ -38,7 +39,7 @@
     for (let y = 0; y < H; y++) { const v = y / 128 * 5, i = Math.min(4, Math.floor(v)), f = v - i; for (let x = 0; x < W; x += 2) P.r(x, y, 2, 1, band[f > [.2, .7, .45, .95][(y % 2) * 2 + (x / 2) % 2] ? i + 1 : i]); }
     cloud(P, 34, 26, .9); cloud(P, 236, 18, 1.1); cloud(P, 262, 62, .7); cloud(P, 14, 78, .7);
     for (const [x, y, w] of [[18, 52, 9], [270, 92, 8]]) { for (let j = 0; j < w * 1.6; j++) P.r(x - w + j * .6, y + j, (w - j * .6) * 2, 1, j < 3 ? '#a5c98c' : mix('#b9a99f', '#cfd6dd', j / w / 1.6)); P.ell(x, y - 3, 4, 4, '#93bf7b'); }
-    if (o.none) return;
+    LAB.leaf = { spring: '#f2b7cb', summer: '#84b95c', autumn: '#dd8a45', winter: '#e4f0f0' }[sn] || '#84b95c'; if (o.none) return;
     const C = { spring: ['#a9cf74', '#bcdc88', '#f4b6cc'], summer: ['#8fc25e', '#a6d272', '#fff1b0'], autumn: ['#d3a955', '#e2bd6c', '#d9683f'], winter: ['#a9c98a', '#f4fafb', '#f4fafb'] }[sn] || [];
     for (let x = 0; x < W; x++) {
       const e = 151 + R(noise(x / 9, 1, 4) * 4), d = 157 + R(noise(x / 6, 2, 5) * 5);
@@ -47,7 +48,6 @@
     }
     P.r(0, G - 6, W, 1, lt(C[0], .3));
     for (let k = 0; k < 26; k++) { const x = R(hash(k, 3, 9) * W), y = G + 2 + R(hash(k, 4, 9) * 10); if (k % 3) P.r(x, y - 2, 1, 2, dk(C[0], .22)).r(x + 2, y - 1, 1, 1, dk(C[0], .18)); else flower(P, x, y, k % 2 ? C[2] : ['#ffffff', '#f2a3a0', '#ffd66b'][k % 3]); }
-    LAB.leaf = { spring: '#f2b7cb', summer: '#84b95c', autumn: '#dd8a45', winter: '#e4f0f0' }[sn];
   };
 
   /* ═══ 갈톤 보드: 못마다 반반 → 가운데가 볼록 (이항분포) ═══ */

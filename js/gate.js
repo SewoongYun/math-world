@@ -54,9 +54,11 @@
   if (!open) open = def;
 
   for (const i of W.islands) i.open = open.includes(i.id);
+  /* on: '섬 id' 로 적은 장소는 하늘 섬에만 있는 체험 — 자리는 그 섬 가운데로 치고, 목록은 섬 차례대로 */
+  for (const p of W.places) if (p.on) { const i = W.islands.find(q => q.id === p.on); p.at = i ? i.at.slice() : [999, 999]; }
   const at = p => W.islands.find(i => Math.hypot(p[0] - i.at[0], p[1] - i.at[1]) < i.r);
   const shut = p => { const i = at(p); return !!i && !i.open; };
-  W.places = W.places.filter(p => !shut(p.at));
+  { const ix = p => { const i = at(p.at); return i ? W.islands.indexOf(i) : -1; }; W.places = W.places.filter(p => !shut(p.at)).map((p, k) => [ix(p), k, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(q => q[2]); }
   W.villagers = (W.villagers || []).filter(v => !shut(v.at));
   W.roads = (W.roads || []).filter(line => !line.some(shut));
   if (W.library && !W.places.some(p => p.kind === 'library')) W.library = { ...W.library, shelves: [], desk: [] };

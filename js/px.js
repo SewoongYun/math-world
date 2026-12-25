@@ -18,7 +18,7 @@
   PX.rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   PX.hex = (r, g, b) => '#' + ((1 << 24) | (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b)).toString(16).slice(1);
   const MIX = new Map();                                    // 같은 섞기는 한 번만 셈함 (섬 하나에 수십만 점을 찍으므로)
-  PX.mix = (a, b, t) => { t = Math.round(t * 64) / 64; const k = a + b + t; let r = MIX.get(k); if (!r) { const A = PX.rgb(a), B = PX.rgb(b); r = PX.hex(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t); MIX.set(k, r); } return r; };
+  PX.mix = (a, b, t) => { const k = Math.round(t * 64); let m = MIX.get(a); if (!m) MIX.set(a, m = new Map()); let n = m.get(b); if (!n) m.set(b, n = new Map()); let r = n.get(k); if (!r) { t = k / 64; const A = PX.rgb(a), B = PX.rgb(b); r = PX.hex(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t); n.set(k, r); } return r; };
   PX.INK = '#2a1f2d';
   PX.dark = (c, t = .25) => PX.mix(c, '#2a1f2d', t);
   PX.lite = (c, t = .25) => PX.mix(c, '#fff6dc', t);

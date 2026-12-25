@@ -31,7 +31,16 @@ export const FOLK = {
   frog:    { fur: '#63b34e', dark: '#3f8f3c', cream: '#eef4bd', tip: '#63b34e', back: '#4a9a3e', inner: '#3f8f3c', nose: '#3f8f3c', ear: null, tail: 'none', face: [.5, .8], ring: 0, eye: [.42, .5, .74], bulge: .15, eyeSize: 1.25, props: ['bowtie', 'dice'] },
   raccoon: { fur: '#9496a0', dark: '#3a3b45', cream: '#f3f1ea', tip: '#3a3b45', back: '#3a3b45', inner: '#3a3b45', nose: '#26262c', ear: 'round', tail: 'ring', face: [.5, .8], ring: 0, mask: '#3a3b45', props: ['coin'] },
   penguin: { fur: '#2e3a52', dark: '#f08a3c', cream: '#ffffff', tip: '#2e3a52', back: '#232c40', inner: '#232c40', nose: '#f08a3c', ear: null, tail: 'stub', face: [.2, .5], ring: 0, beak: '#f08a3c', paw: '#2e3a52', scarf: '#d1493f', props: ['bobble'] },
-  beaver:  { fur: '#8e5d36', dark: '#553722', cream: '#dcbb8c', tip: '#8e5d36', back: '#734a2a', inner: '#553722', nose: '#3a2418', ear: 'round', tail: 'paddle', face: [.6, .86], ring: 0, teeth: true, props: ['hardhat', 'hammer'] }
+  beaver:  { fur: '#8e5d36', dark: '#553722', cream: '#dcbb8c', tip: '#8e5d36', back: '#734a2a', inner: '#553722', nose: '#3a2418', ear: 'round', tail: 'paddle', face: [.6, .86], ring: 0, teeth: true, props: ['hardhat', 'hammer'] },
+  /* 과목 섬마다 한 마리씩 */
+  lamb:     { fur: '#fbf6ec', dark: '#7d6a62', cream: '#f2d2bd', tip: '#ffffff', back: '#efe6d8', inner: '#f3b3a8', nose: '#7d6a62', scarf: '#5fa9d6', ear: 'round', tail: 'pom', face: [.55, .92], ring: 0, props: ['wool'] },
+  duck:     { fur: '#f8d24e', dark: '#f08a3c', cream: '#fff2b8', tip: '#f8d24e', back: '#e8b93a', inner: '#e8b93a', nose: '#f08a3c', scarf: '#3f8fd0', ear: null, tail: 'stub', face: [.2, .5], ring: 0, beak: '#f08a3c', paw: '#e8b93a', props: ['book'] },
+  panda:    { fur: '#f8f5ef', dark: '#33303a', cream: '#ffffff', tip: '#33303a', back: '#33303a', inner: '#33303a', nose: '#33303a', scarf: '#57a85a', ear: 'round', tail: 'stub', face: [.5, .8], ring: 0, mask: '#33303a', paw: '#33303a', props: ['bowtie'] },
+  hedgehog: { fur: '#ecd6b4', dark: '#6b4f43', cream: '#fff3dc', tip: '#8a6a58', back: '#6b4f43', inner: '#d9a08c', nose: '#3a2a26', scarf: '#d9604a', ear: 'round', tail: 'none', face: [.55, .85], ring: 0, props: ['spines'] },
+  fennec:   { fur: '#f0cf92', dark: '#b98a52', cream: '#fff8e8', tip: '#8a6238', back: '#dcb272', inner: '#f3b3a0', nose: '#4a332a', scarf: '#2f9a9a', ear: 'big', tail: 'fox', face: [.45, .75], ring: 0, props: ['goggles'] },
+  koala:    { fur: '#a3acbd', dark: '#6d7689', cream: '#eef0f4', tip: '#a3acbd', back: '#8891a4', inner: '#f0d6dc', nose: '#2c2d38', scarf: '#a86fd0', ear: 'round', tail: 'none', face: [.55, .85], ring: 0, props: ['bigear', 'bignose'] },
+  parrot:   { fur: '#46b48c', dark: '#2a7f9e', cream: '#ffe39a', tip: '#3f7fd0', back: '#2f8fbf', inner: '#2a7f9e', nose: '#f0703c', scarf: '#e8593c', ear: null, tail: 'stub', face: [.35, .7], ring: 0, beak: '#f0703c', paw: '#2f8fbf', props: ['crest'] },
+  mole:     { fur: '#7a666c', dark: '#4e4046', cream: '#d9c4bc', tip: '#7a666c', back: '#66555b', inner: '#4e4046', nose: '#f0909a', scarf: '#f2b632', ear: null, tail: 'stub', face: [.55, .85], ring: 0, paw: '#f0b0a8', props: ['hardhat', 'glasses'] }
 };
 FOLK.sledder = { ...FOLK.penguin, scarf: '#2f6fe0', props: ['goggles'] };      // 미끄럼 펭귄 (사이클로이드 미끄럼틀에서 같이 타는 친구)
 
@@ -170,6 +179,18 @@ export function makeCritter(id) {
     else if (pr === 'dice') arms[0].add(RB(.3, .3, .3, '#ffffff', 0, -.74, .16, .05), S(.04, ink, 0, -.59, .31), S(.04, ink, -.08, -.51, .31), S(.04, ink, .08, -.67, .31));
     else if (pr === 'coin') { const c = mesh(new THREE.CylinderGeometry(.2, .2, .06, 14), '#f2b632', 0, -.56, .2); c.rotation.x = Math.PI / 2; arms[0].add(c, S(.07, '#c28a1f', 0, -.56, .235, 1, 1, .3)); }
     else if (pr === 'hammer') arms[1].add(Cyl(.04, .04, .7, '#a06a3c', 0, -.64, .14, 6), B(.36, .16, .16, '#77726a', 0, .04, .14));
+    else if (pr === 'spines') {                                                                    // 고슴도치 가시: 머리와 등에 뾰족뾰족
+      const cone = (p, d, h, c, to) => { const s = mesh(new THREE.ConeGeometry(.1, h, 5), c); s.position.copy(p).addScaledVector(d, h * .3); s.quaternion.setFromUnitVectors(V(0, 1, 0), d); to.add(s); };
+      for (let a = 0; a < 5; a++) for (let i = 0; i < 9; i++) { const el = 1.45 - a * .42, az = Math.PI + (i - 4) * .36 + (a % 2) * .18, d = V(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize(); if (d.z > .42) continue; cone(surf(d, .96), d, .4, (a + i) % 2 ? k.back : '#8a6a58', head); }
+      for (let a = 0; a < 4; a++) for (let i = 0; i < 7; i++) { const az = Math.PI + (i - 3) * .38 + (a % 2) * .19, y = .32 + a * .27, r = [.5, .52, .46, .36][a], d = V(Math.sin(az), .25, Math.cos(az)).normalize(); cone(V(Math.sin(az) * r, y, Math.cos(az) * r), d, .38, (a + i) % 2 ? k.back : '#8a6a58', kid); }
+    }
+    else if (pr === 'wool') {                                                                      // 양털: 머리와 등에 몽실몽실
+      for (const [x, y, z, r] of [[0, .52, .1, .3], [-.32, .46, .04, .25], [.32, .46, .04, .25], [-.5, .2, -.14, .24], [.5, .2, -.14, .24], [0, .4, -.34, .34], [-.3, .1, -.46, .28], [.3, .1, -.46, .28], [0, -.12, -.52, .26]]) head.add(S(r, '#ffffff', x, y, z));
+      for (const [x, y, z, r] of [[-.42, .5, -.2, .24], [.42, .5, -.2, .24], [0, .5, -.42, .28], [-.3, .85, -.3, .24], [.3, .85, -.3, .24], [0, 1.02, -.34, .22], [-.28, .22, -.32, .22], [.28, .22, -.32, .22]]) kid.add(S(r, '#ffffff', x, y, z));
+    }
+    else if (pr === 'bigear') for (const sx of [-1, 1]) { head.add(S(.32, k.fur, sx * .58, .4, -.04, 1, 1, .6), S(.21, k.inner, sx * .6, .4, .1, 1, 1, .5)); }
+    else if (pr === 'bignose') head.add(S(.17, k.nose, 0, -.02, .62, .8, 1.15, .6));
+    else if (pr === 'crest') for (const [x, h, c] of [[-.1, .42, '#f2c21a'], [0, .56, '#ef6a4a'], [.1, .42, '#f2c21a']]) { const f = mesh(new THREE.ConeGeometry(.09, h, 6), c, x, .72, -.08); f.rotation.z = -x * 2.4; f.rotation.x = -.3; head.add(f); }
     else if (pr === 'bowtie') kid.add(S(.12, '#e8593c', -.14, 1.27, .42, 1.2, .85, .5), S(.12, '#e8593c', .14, 1.27, .42, 1.2, .85, .5), S(.06, '#a5342c', 0, 1.27, .45));
   }
   nut.add(S(.13, '#e0a04a', 0, 0, 0, 1, 1.2, 1), mesh(new THREE.SphereGeometry(.145, 12, 6, 0, TAU, 0, Math.PI * .5), '#7a4a25', 0, .04, 0));

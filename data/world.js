@@ -10,7 +10,7 @@
        at: [10, 20],              // 자리 [동서, 남북]. 출발 섬 광장이 [0, 0], 동쪽·남쪽이 + (북쪽은 −). 반드시 어느 섬(islands) 안이어야 함
        rot: 0,                    // 문이 보는 방향(도). 0 남쪽, 90 동쪽, -90 서쪽, 180 북쪽
        color: "#3b5bdb",          // 지붕·이름표 색
-       subject: "확률과 통계",
+       subject: "확률과 통계", std: "12확통02-01",   // std 는 바탕으로 삼은 성취기준(2022 개정). 교사용 창의 「교육과정 보기」에 나옴. 없어도 됨
        summary: "누르면 카드에 보이는 한두 줄 소개",
        go: "숲 여행하기",         // 카드의 단추에 적을 말 (하는 일을 그대로. 비우면 「들어가기」)
        url: "works/my-work/",     // 들어가면 열리는 주소. 짧게 적으면 base 주소 뒤에 붙음
@@ -18,9 +18,12 @@
        concepts: ["복리", "72의 법칙"]   // 이 장소에서 만나는 개념 (아래 links 로 다른 장소와 이어짐)
      }
 
+   ▸ 섬마다 더 놓은 작은 체험 집 마흔여덟 채는 data/places.js 에 따로 적혀 있습니다 (적는 법도 그 파일 맨 위에).
+     그쪽 장소는 at 대신 on: "섬 id" 만 적으면 하늘 지도가 알아서 자리를 잡습니다. 한 섬에 상징물까지 일곱 채까지.
+
    ▸ 체험 창 (예상 → 실험 → 확인)
-     kind 가 galton·dice·interest·cycloid·fountain·machine·tangent·descent·aquarium 인 장소는 하늘 섬 위에 도트 체험 창이 열립니다.
-     내용은 js/labs.js 에 있고, 확인까지 마쳐야 그 장소의 도장 문제가 열리고 「체험함」으로 적힙니다. url 이 있는 장소는 20초 넘게 살펴보면 체험한 것으로 칩니다.
+     kind 가 galton·dice·interest·cycloid·fountain·machine·tangent·descent·aquarium 인 장소와 data/places.js 의 장소는 하늘 섬 위에 도트 체험 창이 열립니다.
+     내용은 js/labs.js 와 js/labs/ 안의 파일(common·basic·career·fusion)에 있고, 확인까지 마쳐야 그 장소의 도장 문제가 열리고 「체험함」으로 적힙니다. url 이 있는 장소는 20초 넘게 살펴보면 체험한 것으로 칩니다.
 
    ▸ 도장 문제 넣기 (각 장소의 quiz)
      quiz: [
@@ -61,7 +64,8 @@
 
    ▸ 섬 주민 넣기 (villagers)
      { name: "주사위 개구리", kind: "frog", at: [54, 3.5], says: ["첫 마디", "다음 마디"] }
-     kind 는 turtle(거북·지팡이) / owl(부엉이·안경과 책) / frog(개구리·주사위) / raccoon(너구리·동전) / penguin(펭귄·털모자) / beaver(비버·안전모와 망치) / sledder(펭귄·물안경).
+     kind 는 turtle(거북·지팡이) / owl(부엉이·안경과 책) / frog(개구리·주사위) / raccoon(너구리·동전) / penguin(펭귄·털모자) / beaver(비버·안전모와 망치) / sledder(펭귄·물안경)
+       / lamb(양) / duck(오리) / panda(판다) / hedgehog(고슴도치) / fennec(사막여우) / koala(코알라) / parrot(앵무새) / mole(두더지).
      학생이 고르는 여행 친구(다람쥐·토끼·고양이·여우·곰)와 헷갈리지 않게 주민은 다른 동물입니다. 누르면 says 를 차례로 들려줍니다. 분수는 여기서도 1/6, {σ/√n} 처럼.
 
    ▸ 개념 잇기 (links)
@@ -81,25 +85,26 @@ window.WORLD = {
   islands: [
     { id: "home", name: "출발 섬", at: [0, 0], sky: [0, 0], r: 20, theme: "plaza" },
     /* 공통 과목 */
-    { id: "common1", name: "공통수학1 섬", at: [8, -48], sky: [350, -450], r: 16, theme: "plaza", group: "공통 과목", landmark: false },
-    { id: "common2", name: "공통수학2 섬", at: [-30, -66], sky: [-400, -500], r: 16, theme: "carnival", group: "공통 과목", landmark: false },
+    { id: "common1", name: "공통수학1 섬", at: [8, -48], sky: [430, -640], r: 16, theme: "plaza", group: "공통 과목", landmark: false },
+    { id: "common2", name: "공통수학2 섬", at: [-30, -66], sky: [-430, -700], r: 16, theme: "carnival", group: "공통 과목", landmark: false },
     /* 일반 선택 과목 (도서관은 확률과 통계 섬 옆) */
-    { id: "math1", name: "대수 섬", at: [-62, -104], sky: [-960, -800], r: 20, theme: "snow", group: "일반 선택" },
-    { id: "calc1", name: "미적분Ⅰ 섬", at: [-12, -112], sky: [-170, -1010], r: 16, theme: "harvest", group: "일반 선택", landmark: false },
-    { id: "prob", name: "확률과 통계 섬", at: [46, -90], sky: [900, -900], r: 30, theme: "carnival", group: "일반 선택" },
-    { id: "library", name: "도서관 섬", at: [114, -84], sky: [1600, -640], r: 28, theme: "autumn" },
+    { id: "math1", name: "대수 섬", at: [-62, -104], sky: [-1290, -1060], r: 20, theme: "snow", group: "일반 선택" },
+    { id: "calc1", name: "미적분Ⅰ 섬", at: [-12, -112], sky: [-330, -1400], r: 16, theme: "harvest", group: "일반 선택", landmark: false },
+    { id: "prob", name: "확률과 통계 섬", at: [46, -90], sky: [1250, -1180], r: 30, theme: "carnival", group: "일반 선택" },
+    { id: "library", name: "도서관 섬", at: [114, -84], sky: [2150, -900], r: 28, theme: "autumn" },
     /* 진로 선택 과목 */
-    { id: "geo", name: "기하 섬", at: [-92, -142], sky: [-1560, -1150], r: 16, theme: "plaza", group: "진로 선택", landmark: false },
-    { id: "econ", name: "경제 수학 섬", at: [-34, -170], sky: [-640, -1500], r: 36, theme: "harvest", group: "진로 선택" },
-    { id: "calc2", name: "미적분Ⅱ 섬", at: [24, -150], sky: [210, -1500], r: 16, theme: "autumn", group: "진로 선택", landmark: false },
-    { id: "ai", name: "인공지능 수학 섬", at: [70, -140], sky: [860, -1560], r: 16, theme: "steel", group: "진로 선택", landmark: false },
+    { id: "geo", name: "기하 섬", at: [-92, -142], sky: [-2050, -1560], r: 16, theme: "plaza", group: "진로 선택", landmark: false },
+    { id: "econ", name: "경제 수학 섬", at: [-34, -170], sky: [-1080, -1950], r: 36, theme: "harvest", group: "진로 선택" },
+    { id: "calc2", name: "미적분Ⅱ 섬", at: [24, -150], sky: [180, -2060], r: 16, theme: "autumn", group: "진로 선택", landmark: false },
+    { id: "ai", name: "인공지능 수학 섬", at: [70, -140], sky: [1120, -1990], r: 16, theme: "steel", group: "진로 선택", landmark: false },
     /* 융합 선택 과목 (수학 발명가의 섬 = 수학과제 탐구) */
-    { id: "truss", name: "수학 발명가의 섬", at: [-98, -196], sky: [-1440, -1830], r: 16, theme: "steel", group: "융합 선택 · 수학과제 탐구" },
-    { id: "culture", name: "수학과 문화 섬", at: [-40, -232], sky: [-330, -2110], r: 16, theme: "carnival", group: "융합 선택", landmark: false },
-    { id: "stat", name: "실용 통계 섬", at: [80, -186], sky: [1440, -1800], r: 16, theme: "autumn", group: "융합 선택", landmark: false }
+    { id: "truss", name: "수학 발명가의 섬", at: [-98, -196], sky: [-2080, -2350], r: 16, theme: "steel", group: "융합 선택 · 수학과제 탐구" },
+    { id: "culture", name: "수학과 문화 섬", at: [-40, -232], sky: [-430, -2780], r: 16, theme: "carnival", group: "융합 선택", landmark: false },
+    { id: "stat", name: "실용 통계 섬", at: [80, -186], sky: [1950, -2450], r: 16, theme: "autumn", group: "융합 선택", landmark: false }
   ],
   /* 지금 열어 둔 섬. 여기 없는 섬은 '준비 중' (교사용 창에서 만든 줄을 그대로 붙여 넣으면 됩니다) */
-  open: ["home", "common1", "common2", "math1", "calc1", "prob", "library", "econ", "ai", "truss"], season: "auto",   // season: "auto"(날짜에 맞춤) / "spring" / "summer" / "autumn" / "winter"
+  open: ["home", "common1", "common2", "math1", "calc1", "prob", "library", "geo", "econ", "calc2", "ai", "truss", "culture", "stat"], season: "auto",   // season: "auto"(날짜에 맞춤) / "spring" / "summer" / "autumn" / "winter"
+  certNeed: 15,   // 수료증을 받는 데 필요한 도장 수 (열어 둔 섬의 도장이 이보다 적으면 그만큼만). 도장을 모두 모으면 한 번 더 줍니다
   teacher: { pass: "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4" },   // 교사용 비밀번호의 암호 글자
   /* 다리 — 먼저 배우는 과목에서 다음 과목으로. 세 번째 "truss" 는 트러스 모양 다리 */
   bridges: [["home", "common1"], ["common1", "common2"], ["common1", "prob"],
@@ -190,14 +195,77 @@ window.WORLD = {
       night: "밤에는 크레인 꼭대기에 빨간 불이 깜박여. 높은 곳에 뭐가 있다고 알려 주는 불이야.",
       ask: { short: "상징물 앞에서 기념사진 찍기", need: { photo: true },
         text: "부탁 좀 할게! 섬마다 큰 상징물이 하나씩 서 있잖아. 그 앞에서 기념사진을 한 장 찍어 와 줘. 사진 단추나 P 를 누르면 돼.",
-        done: "멋진 사진이야! 뼈대가 잘 나왔네. 튼튼한 건 사진으로 봐도 든든하지. 고마워, 도토리 받아." } }
+        done: "멋진 사진이야! 뼈대가 잘 나왔네. 튼튼한 건 사진으로 봐도 든든하지. 고마워, 도토리 받아." } },
+    { name: "구름 양", kind: "lamb", at: [1, -52], says: [
+      "다항식을 x − 2 로 나눈 나머지가 궁금하면 나눗셈을 하지 않아도 돼. x 에 2 를 넣기만 하면 그게 나머지야. 폭신하지?",
+      "아이스크림 콘은 맛을 쌓는 순서까지 세니까 순열, 컵은 순서가 없으니까 조합이야. 세 가지 맛이면 콘이 컵보다 3! = 6배 많지.",
+      "표를 통째로 곱하는 게 행렬이야. 그런데 곱하는 순서를 바꾸면 답이 달라질 때가 있으니 조심해." ],
+      night: "잠이 안 올 때는 양을 세라던데, 나는 나를 세면 한 마리에서 끝나 버려. 불꽃놀이나 보러 갈까?",
+      ask: { short: "불꽃 언덕·아이스크림 가게 도장 받기", need: { stamps: ["firework", "cones"] },
+        text: "부탁이 있어. 불꽃놀이를 보면서 아이스크림을 먹는 게 내 꿈이야. 언덕 너머 불꽃과 아이스크림 가게의 도장을 받아 와 줄래?",
+        done: "불꽃도 아이스크림도 네 덕분에 다 알게 됐어! 구름처럼 폭신한 하루야. 도토리 받아." } },
+    { name: "물장구 오리", kind: "duck", at: [-38, -71], says: [
+      "강가의 어디에 들러야 가장 짧은 길일까? 도착하는 곳을 강물에 비춰 보고, 거기까지 곧게 가면 돼. 대칭이동이지!",
+      "「비가 오면 땅이 젖는다」가 참이면 「땅이 젖지 않았으면 비가 오지 않았다」도 늘 참이야. 이걸 대우라고 해.",
+      "원의 중심에서 직선까지의 거리가 반지름보다 짧으면 두 점에서 만나고, 딱 같으면 한 점에서 만나." ],
+      rain: "꽥꽥! 비 오는 날은 온 섬이 내 연못이야. 물웅덩이마다 둥근 물결이 퍼지는 것 좀 봐.",
+      ask: { short: "강가의 지름길·등대 뱃길 도장 받기", need: { stamps: ["mirror", "harbor"] },
+        text: "부탁 좀 들어줄래? 물길을 잘 아는 친구가 있었으면 했거든. 강가의 지름길과 등대 뱃길의 도장을 받아 와 줘.",
+        done: "이제 너랑 같이 헤엄치면 길을 잃지 않겠다! 꽥, 고마워. 도토리 받아." } },
+    { name: "대나무 판다", kind: "panda", at: [-4, -107], says: [
+      "한없이 다가갈 때의 높이와 그 자리의 높이는 다를 수도 있어. 둘이 똑같을 때 이어져 있다고, 연속이라고 하지.",
+      "구간 단속 도로에서는 평균 속도가 시속 80km 라면, 딱 80km 로 달린 순간이 꼭 있어. 평균값 정리가 그걸 말해 줘.",
+      "속도 그래프 아래의 넓이가 움직인 거리야. 열차를 몰아 보면 금방 느낄 수 있어." ],
+      night: "대나무는 밤에도 쑥쑥 자라. 지금 이 순간 얼마나 빨리 자라는지가 바로 미분계수지. 냠.",
+      ask: { short: "끊긴 다리·꼬마 열차 역 도장 받기", need: { stamps: ["gap", "train"] },
+        text: "부탁이 있는데… 냠. 다리도 건너고 열차도 타고 싶은데 내가 너무 느려서. 끊긴 다리와 꼬마 열차 역의 도장을 대신 받아 와 줄래?",
+        done: "와, 다리도 열차도 다녀왔구나! 이야기만 들어도 배가 불러. 냠, 도토리 받아." } },
+    { name: "밤송이 고슴도치", kind: "hedgehog", at: [-92, -137], says: [
+      "한 점과 한 직선까지의 거리가 같으면 포물선, 두 점까지의 거리의 합이 같으면 타원, 차가 같으면 쌍곡선이야. 가시 하나 차이로 이름이 달라지지.",
+      "판을 60°로 기울이면 바로 아래에 생기는 그림자의 넓이는 절반이 돼. cos 60° = 1/2 이거든.",
+      "두 벡터를 내적해서 0 이 나오면 둘은 서로 수직이야. 내 가시도 등에 수직으로 서 있어." ],
+      rain: "천둥소리가 번개보다 3초 늦게 들리면 약 1km 떨어진 곳이야. 나는 몸을 둥글게 말고 세고 있을게.",
+      ask: { short: "여행지 열두 곳에서 체험하기", need: { places: 12 },
+        text: "부탁해도 될까? 나는 구르는 건 잘해도 멀리는 못 가. 여행지 열두 곳에서 체험해 보고, 어떤 모양들을 만났는지 알려 줘.",
+        done: "열두 곳이나! 세상에는 둥근 것도 뾰족한 것도 참 많구나. 고마워, 도토리 받아." } },
+    { name: "모래 여우", kind: "fennec", at: [24, -145], says: [
+      "낙타가 앞에 뛴 거리의 반씩만 끝없이 뛰어도, 처음 뛴 거리의 두 배를 넘지 못해. 끝없이 더해도 끝이 있는 거야.",
+      "높이가 3 인 물결과 4 인 물결을 직각만큼 어긋나게 합치면 높이가 7 이 아니라 5 가 돼. 귀를 쫑긋 세우고 들어 봐.",
+      "피라미드를 얇은 판으로 썰어서 더하면 부피가 나와. 판이 얇을수록 진짜 값에 가까워지지." ],
+      night: "사막의 밤은 시원해서 좋아. 이렇게 큰 귀로는 모래 한 알 구르는 소리까지 들려.",
+      ask: { short: "낙타의 반 걸음·모래 피라미드 도장 받기", need: { stamps: ["camel", "pyramid"] },
+        text: "부탁 하나 할게. 낙타는 끝없이 걷고 피라미드는 끝없이 쪼개진대. 두 곳의 도장을 받아 와서 끝이 어딘지 알려 줄래?",
+        done: "끝없이 더해도 값은 하나로 정해지는구나! 귀가 번쩍 뜨였어. 도토리 받아." } },
+    { name: "졸린 코알라", kind: "koala", at: [77, -146], says: [
+      "컴퓨터에게 사진은 그냥 수가 잔뜩 적힌 행렬이야. 전부 50 씩 더하면 밝아져… 하암.",
+      "로봇이 얼마나 틀렸는지 재는 게 손실함수야. 틀린 만큼을 제곱해서 평균을 내지. 그 값이 가장 작은 곳을 찾아가면 돼.",
+      "두 리뷰가 비슷한지는 화살표 사이의 각으로 재. 각이 0°에 가까우면 코사인이 1 에 가까워… 쿨." ],
+      night: "나는 하루에 스무 시간쯤 자. 로봇은 안 자고도 배우니까 조금 부러워… 아니, 안 부러워.",
+      ask: { short: "숫자 읽는 로봇·추세선 온실 도장 받기", need: { stamps: ["pixel", "trend"] },
+        text: "하암… 부탁이 있어. 로봇이 어떻게 배우는지 알고 싶은데 자꾸 졸려서. 숫자 읽는 로봇과 추세선 온실의 도장을 받아 와 줄래?",
+        done: "고마워… 이제 꿈에서 로봇이랑 이야기할 수 있겠다. 도토리 받아… 쿨." } },
+    { name: "메아리 앵무새", kind: "parrot", at: [-40, -227], says: [
+      "줄의 길이를 반으로! 반으로! 그러면 한 옥타브 높은 소리가 나. 2/3 로 줄이면 도에서 솔이 되지. 솔!",
+      "정다각형 하나로 바닥을 빈틈없이 덮을 수 있는 건 세모, 네모, 육각형뿐이야. 육각형뿐이야!",
+      "세는 방법을 바꾸면 뽑히는 후보가 바뀌기도 해. 그러니까 방법을 먼저 정해! 먼저 정해!" ],
+      night: "밤에는 목소리를 한 옥타브 낮출게. 낮출게…",
+      ask: { short: "피타고라스 하프·암호 우체국 도장 받기", need: { stamps: ["harp", "cipher"] },
+        text: "부탁이야! 부탁이야! 하프 소리에 맞춰 암호 편지를 읽고 싶어. 피타고라스 하프와 암호 우체국의 도장을 받아 와 줘!",
+        done: "고마워! 고마워! 편지에 뭐라고 적혀 있었냐면… 너한테 도토리를 주래! 주래!" } },
+    { name: "땅굴 두더지", kind: "mole", at: [80, -181], says: [
+      "120마리에게 다 묻지 않아도 돼. 골고루 뽑은 12마리한테만 잘 물어보면 대강 알 수 있지. 어디를 파 볼지 고르는 게 중요해.",
+      "평균은 멀리 있는 값 하나에도 끌려가지만, 중앙값은 좀처럼 꿈쩍도 안 해. 땅속 바위처럼.",
+      "그래프를 볼 때는 세로축이 0 에서 시작하는지부터 봐. 나는 눈이 나빠서 더 꼼꼼히 보거든." ],
+      fog: "안개가 껴도 나는 괜찮아. 원래 잘 안 보이니까. 대신 냄새랑 숫자를 믿지.",
+      ask: { short: "거짓말쟁이 그래프·동전 재판소 도장 받기", need: { stamps: ["tricky", "verdict"] },
+        text: "부탁 좀 하세. 요즘 속이는 그래프랑 수상한 동전이 많다던데, 두 곳의 도장을 받아 와서 정말인지 알려 주게.",
+        done: "그래프도 동전도 꼼꼼히 따져 봤구먼! 자네라면 어디를 파도 진실을 캐내겠어. 도토리 받게." } }
   ],
 
   places: [
     {
       id: "library", name: "도서관", kind: "library", at: [114, -87], rot: 0,
       color: "#1c3d5a", subject: "확률과 통계 · 수학 독서",
-      go: "트러스 만들어 보기",
       summary: "책장에서 개념서를 뽑아 펼치면 3D 교과서의 그 쪽이 열립니다. 안으로 들어가 보세요.",
       concepts: ["예측 → 실험 → 증명", "이항정리", "신뢰구간", "표본", "평균의 함정", "통계를 의심하기"],
       quiz: [
@@ -225,7 +293,7 @@ window.WORLD = {
     },
     {
       id: "interest", name: "복리 기둥 길", kind: "interest", at: [-26, -166], rot: 0,
-      color: "#d39a1a", subject: "경제 수학",
+      color: "#d39a1a", std: "12경수01-04", subject: "경제 수학",
       summary: "파란 기둥은 해마다 같은 만큼(단리), 노란 기둥은 해마다 같은 비율로(복리) 자랍니다. 어디서부터 차이가 벌어질까요?",
       concepts: ["등차수열", "등비수열", "72의 법칙"],
       quiz: [
@@ -253,7 +321,7 @@ window.WORLD = {
     },
     {
       id: "acorn-forest", name: "다람이의 도토리 숲", kind: "cabin", at: [-40, -190], rot: 0,
-      color: "#a0522d", subject: "경제 수학",
+      color: "#a0522d", std: "12경수01-04", subject: "경제 수학",
       go: "도토리 숲 여행하기",
       summary: "월급부터 재무계획서까지, 돈의 흐름을 따라 걷는 도트 RPG.",
       url: "works/acorn-forest/",
@@ -283,7 +351,7 @@ window.WORLD = {
     },
     {
       id: "bokdori", name: "복돌이의 투자 교실", kind: "school", at: [-50, -150], rot: 90,
-      color: "#3b5bdb", subject: "경제 수학",
+      color: "#3b5bdb", std: "12경수01-04 · 01-05", subject: "경제 수학",
       go: "투자 교실 들어가기",
       summary: "복리·포트폴리오·연금을 직접 시뮬레이션하며 배우는 투자 교실.",
       url: "https://sewoongyun.github.io/bokdori-invest/#home",
@@ -313,7 +381,7 @@ window.WORLD = {
     },
     {
       id: "dice", name: "주사위 마당", kind: "dice", at: [30, -94], rot: 0,
-      color: "#b8432f", subject: "확률과 통계",
+      color: "#b8432f", std: "12확통02-01", subject: "확률과 통계",
       summary: "주사위를 던지고 또 던지면 6의 눈이 나온 비율은 어디로 갈까요? 먼저 예상하고 던져 보세요.",
       book: "stat",
       concepts: ["통계적 확률", "큰 수의 법칙"],
@@ -342,7 +410,7 @@ window.WORLD = {
     },
     {
       id: "galton", name: "갈톤 보드", kind: "galton", at: [46, -100], rot: 0,
-      color: "#6d5dfc", subject: "확률과 통계",
+      color: "#6d5dfc", std: "12확통03-03 · 03-04", subject: "확률과 통계",
       summary: "구슬은 못을 만날 때마다 왼쪽·오른쪽으로 반반. 10단을 지나면 어느 칸에 가장 많이 쌓일까요? 직접 떨어뜨려 보세요.",
       book: "bin",
       concepts: ["이항분포", "정규분포"],
@@ -371,7 +439,7 @@ window.WORLD = {
     },
     {
       id: "zvirus", name: "좀비바이러스 연구실", kind: "lab", at: [64, -94], rot: 0,
-      color: "#2f9e44", subject: "확률과 통계",
+      color: "#2f9e44", std: "12확통02-04", subject: "확률과 통계",
       go: "방탈출 시작하기",
       summary: "수학 자물쇠를 풀고 해독제를 완성하는 방탈출. 7구역 28문항.",
       url: "https://sewoongyun.github.io/zvirus-lab/",
@@ -433,7 +501,7 @@ window.WORLD = {
       id: "truss", name: "트러스 작업장", kind: "workshop", at: [-98, -196], rot: 0,
       color: "#1971c2", subject: "영재 수학·과학",
       summary: "삼각형으로 설계하고 추를 달아 확인하는 4D프레임 트러스 챌린지. 건너온 다리도 트러스예요.",
-      url: "https://sewoongyun.github.io/4dframe-truss/",
+      go: "트러스 지어 보기", url: "https://sewoongyun.github.io/4dframe-truss/",
       concepts: ["삼각형의 안정성", "구조"],
       quiz: [
         { q: "막대를 핀으로 이어 만든 틀 가운데, 힘을 주어도 모양이 변하지 않는 것은?",
@@ -462,7 +530,7 @@ window.WORLD = {
       /* 출발 섬 남쪽 부두 끝. 계단으로 내려가면 바닷속 유리 터널과 큰 홀이 나옵니다 (rot 180: 부두가 북쪽 섬을 향하도록)
          바닷속 공간은 부두에서 바다 쪽으로 260칸 떨어진 곳에 지어지므로, 그쪽(지금은 남쪽)에 섬이 없어야 합니다. */
       id: "aquarium", name: "바닷속 수족관", kind: "aquarium", at: [0, 38], sky: [640, 130], rot: 180,
-      color: "#1c7ed6", subject: "대수 · 확률과 통계",
+      color: "#1c7ed6", std: "12확통03-06", subject: "대수 · 확률과 통계",
       summary: "쉬지 않고 헤엄치는 물고기는 모두 몇 마리일까요? 표시하고 다시 건져서 알아내 보세요. 바닷속 유리 터널도 걸어 볼 수 있어요.",
       concepts: ["지수함수", "표본과 추정"],
       quiz: [
@@ -490,7 +558,7 @@ window.WORLD = {
     },
     {
       id: "cycloid", name: "사이클로이드 미끄럼틀", kind: "cycloid", at: [-98, -187.5], rot: 0,
-      color: "#e8590c", subject: "미적분",
+      color: "#e8590c", std: "12미적Ⅱ-02-06", subject: "미적분Ⅱ",
       rival: { name: "미끄럼 펭귄", kind: "sledder" },   // 같이 타는 주민. kind 는 아래 섬 주민과 같고, sledder 는 물안경 쓴 펭귄
       summary: "같은 높이에서 내려오는 두 길. 곧은 길과 굽은 길 가운데 어느 쪽이 빠를까요? 미끄럼 펭귄과 한 길씩 골라 같이 타 보세요.",
       concepts: ["사이클로이드", "최단강하곡선", "매개변수로 나타낸 곡선"],
@@ -519,7 +587,7 @@ window.WORLD = {
     },
     {
       id: "parabola", name: "포물선 분수대", kind: "fountain", at: [9, -49], rot: 0,
-      color: "#2f8fc9", subject: "공통수학1",
+      color: "#2f8fc9", std: "10공수1-02-05", subject: "공통수학1",
       summary: "물줄기는 포물선, 빨간 줄은 직선입니다. 줄을 올리면 만나는 점의 개수가 바뀌어요. 그 순간을 판별식이 알려 줍니다.",
       concepts: ["이차함수","이차방정식","판별식"],
       quiz: [
@@ -547,7 +615,7 @@ window.WORLD = {
     },
     {
       id: "machine", name: "함수 기계", kind: "machine", at: [-30, -67], rot: 0,
-      color: "#e8843c", subject: "공통수학2",
+      color: "#e8843c", std: "10공수2-03-02 · 03-03", subject: "공통수학2",
       summary: "주황 기계 f 는 두 배로, 파란 기계 g 는 3 을 더합니다. 기계를 지나는 순서를 바꾸면 나오는 수가 달라질까요?",
       concepts: ["함수","합성함수","역함수"],
       quiz: [
@@ -575,7 +643,7 @@ window.WORLD = {
     },
     {
       id: "tangent", name: "접선 언덕", kind: "tangent", at: [-12, -113], rot: 0,
-      color: "#3d9a6a", subject: "미적분Ⅰ",
+      color: "#3d9a6a", std: "12미적Ⅰ-02-05", subject: "미적분Ⅰ",
       summary: "언덕 위의 두 점 A, B 를 지나는 직선이 있습니다. B 를 끌어 A 바로 옆까지 옮기면 직선은 어떤 선이 될까요?",
       concepts: ["평균변화율","미분계수","접선"],
       quiz: [
@@ -603,7 +671,7 @@ window.WORLD = {
     },
     {
       id: "descent", name: "경사하강법 골짜기", kind: "descent", at: [69, -139], rot: 0,
-      color: "#8a55c8", subject: "인공지능 수학",
+      color: "#8a55c8", std: "12인수04-04", subject: "인공지능 수학",
       summary: "공은 골짜기의 바닥(오차가 가장 작은 곳)을 찾아갑니다. 한 걸음의 크기인 학습률을 바꾸면 공이 어떻게 움직일까요?",
       concepts: ["손실함수","경사하강법","학습률"],
       quiz: [

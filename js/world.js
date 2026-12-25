@@ -307,6 +307,7 @@ async function main() {
   const startRide = (spec, world, rot) => { if (riding || mapOn) return false; seat = null; riding = { ...spec, t: 0, world, rot }; if (!spec.walk) emote(null, 'bang', 1.1); target = null; marker.visible = false; renderPrompt(); return true; };
   const stopRide = cut => { const r = riding; if (!r) return; riding = null; pl.y = 0; pl.vy = 0; if (r.end) r.end(!!cut); renderPrompt(); };
   for (const p of W.places) {
+    if (p.on) continue;                                     // 하늘 섬에만 있는 체험 (체험 창으로 엶)
     const a = (p.rot || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
     const world = (lx, lz) => [p.at[0] + lx * cs + lz * sn, p.at[1] - lx * sn + lz * cs];
     const local = (x, z) => { const dx = x - p.at[0], dz = z - p.at[1]; return [dx * cs - dz * sn, dx * sn + dz * cs]; };
@@ -435,6 +436,7 @@ async function main() {
 
   /* ── 섬 주민: 가까이 가면 한마디씩 들려줌 (data/world.js 의 villagers) ── */
   const npcs = [];
+  let justAsked = null;                                      // 방금 부탁을 들은 주민: 같은 자리에서 바로 「해결」이 되지 않게
   for (const v of W.villagers || []) {
     const clear = (x, z) => !!islandAt(x, z, 3) && !SEGS.some(r => segDist(x, z, r[0], r[1]) < 3) && !BR.some(b => segDist(x, z, b.p0, b.p1) < 3)
       && !boxes.some(b => x > b[0] - 1.6 && x < b[2] + 1.6 && z > b[1] - 1.6 && z < b[3] + 1.6) && !circles.some(c => Math.hypot(x - c[0], z - c[1]) < c[2] + 1.5);
@@ -745,7 +747,6 @@ async function main() {
   }
   function act(i) { if (!cur || mapOn || riding) return; const a = cur.actions && cur.actions[i]; if (!a) return; a.run(); renderPrompt(); }
   const plateOf = it => it && it.place && it.place.kind !== 'library' && built[it.place.id] ? built[it.place.id].lb : null;
-  let justAsked = null;                                      // 방금 부탁을 들은 주민: 같은 자리에서 바로 「해결」이 되지 않게
   function setCur(it) {
     if (cur && cur.focus) cur.focus(false);
     const was = plateOf(cur), now = plateOf(it);
@@ -1385,7 +1386,7 @@ async function main() {
   /* ═══ 하늘 지도: 처음 보이는 화면. 섬·장소·주민·도토리를 바로 눌러서 여행함 (그림과 움직임은 sky.js) ═══
      3D 체험장은 도서관「둘러보기」와 수족관「바닷속 걸어 보기」로 들어가고 「하늘 섬으로」로 나옴 */
   const skyFolk = items.filter(it => it.npc).map(it => ({ name: it.title, it, who: it.who, sprite: bodyOf(it.kind), wave: 0 }));
-  const skyPlaces = {}; for (const id in built) skyPlaces[id] = { ...built[id].p };
+  const skyPlaces = {}; for (const p of W.places) if (p.on || built[p.id]) skyPlaces[p.id] = { ...p };
   const onIsland = i => Object.values(skyPlaces).filter(p => (islandAt(p.at[0], p.at[1]) || null) === i);
   const markOf = i => { if (!i.open || i.landmark === false) return null; const m = i.landmark || (i.theme === 'snow' && SN !== 'winter' ? 'clocktower' : LANDMARK_OF[i.theme]); return m; };
   const skyNodes = ISL.map(i => ({ id: i.id, name: i.name, sub: i === HOME ? '여행이 시작되는 곳' : '', group: i.group || '', color: GCOL[(i.group || '').slice(0, 2)] || '#54382f', open: i.open, r: i.r, theme: i.theme, music: i.music || i.theme, at: i.at, sky: i.sky, mark: markOf(i), places: onIsland(i), folk: skyFolk.filter(f => islandAt(f.it.x, f.it.z) === i), acorns: acorns.filter(a => a.id.replace(/-\d+$/, '') === i.id).map(a => a.id), isl: i }));
@@ -1397,7 +1398,7 @@ async function main() {
   sky = await createSky({
     canvas: $('sky'), layer: $('skyLabels'), islands: skyNodes, bridges: [...(W.bridges || []), ...(skyNodes.some(n => n.id === 'sea') ? [[HOME.id, 'sea']] : [])], coarse, season: SN, fall: SE.fall,
     still: matchMedia('(prefers-reduced-motion: reduce)').matches, arcs: arcList.map(a => ({ a: skyPlaces[a.a], b: skyPlaces[a.b], lines: a.lines })).filter(a => a.a && a.b),
-    progress: (n, all) => { const b = $('startBtn'); if (b.disabled) b.textContent = '섬을 띄우는 중… ' + (n + 1) + '/' + all; },
+    progress: (n, all) => { UI.alive(); const b = $('startBtn'); if (b.disabled) b.textContent = '섬을 띄우는 중… ' + (n + 1) + '/' + all; },
     hasQuiz: UI.hasQuiz, stamped: UI.stamped, taken: id => { const a = acornById.get(id); return !a || a.taken; }, friend: () => rider, walker: () => walker, onStep: () => SFX.play('step'), tod: () => todName, weather: () => wxName,
     asks: f => { const v = (W.villagers || []).find(q => q.kind === f.it.kind); if (!v || !v.ask || !v.ask.need) return false; const s = UI.questOf(v.kind), p = UI.questProg(v); return s === 0 || (s === 1 && p[0] >= p[1]); },
     onOver: on => { document.body.classList.toggle('mapping', on); $('mapNote').hidden = !on; $('mapBtn').setAttribute('aria-pressed', String(on)); if (on && cur) setCur(null); if (!on && sky.links) skyLinks(false); },
@@ -1420,7 +1421,7 @@ async function main() {
     if (quiz) acts.push({ label: () => UI.stamped(p.id) ? '문제 다시 풀기' : '도장 문제 풀기', key: 'Q', cls: 'stamp', hide: () => UI.needLab(p), run: () => UI.quiz(p.id) });
     return { place: p, quiz, kicker: p.subject, title: p.name, text: p.summary, color: p.color, chips: p.concepts, locked: q.card.locked, actions: acts };
   }
-  const cards = {}; for (const id in built) cards[id] = skyCard(built[id]);
+  const cards = {}; for (const id in skyPlaces) cards[id] = skyCard(built[id] || { p: UI.place(id), card: { locked: '' } });
   function select(id) {                                     // 그 장소로 날아가서 카드를 폄
     if (!cards[id]) return;
     if (!skyOn) { goSky(() => select(id)); return; }
@@ -1537,7 +1538,7 @@ async function main() {
     if (n && n.open && n !== skyLast) { skyLast = n; SFX.theme(n.music); }
     for (const it of items) if (it.quest) it.quest();
     quest = null; let bd = 1e9, spot = null; const f = sky.friend;
-    for (const id in cards) { if (!UI.hasQuiz(skyPlaces[id]) || UI.stamped(id)) continue; const p = skyPlaces[id], d = Math.hypot(p.sx - f.x, p.sy + 60 - f.y); if (d < bd) { bd = d; quest = built[id]; spot = p; } }
+    for (const id in cards) { if (!UI.hasQuiz(skyPlaces[id]) || UI.stamped(id)) continue; const p = skyPlaces[id], d = Math.hypot(p.sx - f.x, p.sy + 60 - f.y); if (d < bd) { bd = d; quest = built[id] || { p: UI.place(id) }; spot = p; } }
     const el = $('quest');
     if (!quest) { el.classList.add('clear'); $('qName').textContent = '도장을 모두 모았어요!'; $('qDist').textContent = ''; return; }
     el.classList.remove('clear'); $('qName').textContent = quest.p.name; $('qDist').textContent = sky.sel && sky.sel.p.id === quest.p.id ? (UI.needLab(quest.p) ? '체험하기' : '문제 풀기') : '다음은 여기';
@@ -1569,7 +1570,7 @@ async function main() {
   /* 바로가기: #/place/장소id · #/book/책id */
   function route() {
     const h = location.hash.match(/^#\/(place|book)\/([\w-]+)/);
-    if (h && h[1] === 'place' && built[h[2]]) { UI.start(); UI.panel(false); select(h[2]); }
+    if (h && h[1] === 'place' && cards[h[2]]) { UI.start(); UI.panel(false); select(h[2]); }
     else if (h && h[1] === 'book' && UI.findBook(h[2])) { UI.start(); if (built.library) select('library'); UI.openBook(h[2]); }
   }
   addEventListener('hashchange', route); route();

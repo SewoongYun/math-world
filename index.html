@@ -99,7 +99,7 @@
   <button class="btn primary" id="certBtn" type="button" hidden>★ 수료증 보기</button>
   <div class="tabs" role="tablist" id="tabs"><button type="button" role="tab" data-to="stamp">도장</button><button type="button" role="tab" data-to="ask">부탁</button><button type="button" role="tab" data-to="look">꾸미기</button><button type="button" role="tab" data-to="book">책</button></div>
   <div class="page frame">
-    <div data-in="stamp"><h3>여행지 도장 <small id="noteCount"></small></h3><ul class="plist" id="placeList"></ul></div>
+    <div data-in="stamp"><h3>여행지 도장 <small id="noteCount"></small></h3><p class="note" id="certLeft" hidden></p><div class="isles" id="placeList"></div></div>
     <div data-in="ask"><h3 id="askHead">주민의 부탁 <small id="askN"></small></h3><ul class="plist" id="askList"></ul>
       <h3>도전 과제 <small id="featN"></small></h3><ul class="plist" id="featList"></ul></div>
     <div data-in="look"><div id="charBox2"><h3>여행 친구</h3><div class="chars" id="charList2" role="group" aria-label="여행 친구"></div></div>
@@ -174,6 +174,11 @@
       <p class="state">이 주소로 들어온 학생에게는 위에서 고른 섬만 열립니다.</p>
       <div class="copyrow"><input id="teachUrl" type="text" readonly aria-label="학생용 주소"><button class="btn sm" id="teachLink" type="button">복사</button></div>
       <details>
+        <summary>교육과정 보기 (2022 개정 성취기준)</summary>
+        <p class="state">체험마다 바탕으로 삼은 성취기준입니다. 수업 단원에 맞는 체험을 고를 때 쓰세요.</p>
+        <div class="std" id="teachStd"></div>
+      </details>
+      <details>
         <summary>주소 없이 모두에게 적용하려면</summary>
         <p class="state">data/world.js 의 open 줄(계절 season 까지 한 줄)을 아래 줄로 바꿔서 올리면, 그냥 들어온 학생에게도 이 설정이 기본이 됩니다.</p>
         <div class="copyrow"><input id="teachLine" type="text" readonly aria-label="open 줄"><button class="btn sm" id="teachLineBtn" type="button">복사</button></div>
@@ -191,7 +196,7 @@
 <div class="quiz" id="cert" hidden aria-hidden="true" style="--c: #e9b23c">
   <div class="quiz-card cert-card frame" role="dialog" aria-modal="true" aria-labelledby="certT">
     <button class="x" id="certX" type="button" aria-label="닫기">✕</button>
-    <p class="kicker">모든 섬의 도장을 모았어요!</p>
+    <p class="kicker" id="certK"></p>
     <h2 class="tagname" id="certT">수료증</h2>
     <canvas id="certCanvas" width="720" height="480" aria-label="수학 섬 여행 수료증"></canvas>
     <div class="row">
@@ -242,6 +247,7 @@
 </div>
 
 <script src="data/world.js"></script>
+<script src="data/places.js"></script>
 <script src="js/gate.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/ui.js"></script>
@@ -250,6 +256,11 @@
 <script src="js/skydeco.js"></script>
 <script src="js/lab.js"></script>
 <script src="js/labs.js"></script>
+<script src="js/labs/kit.js"></script>
+<script src="js/labs/common.js"></script>
+<script src="js/labs/basic.js"></script>
+<script src="js/labs/career.js"></script>
+<script src="js/labs/fusion.js"></script>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
 <script type="module" src="js/world.js"></script>
 </body>

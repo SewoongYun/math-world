@@ -20,9 +20,14 @@
     text = String(text);
     if (e.t !== text) { e.t = text; e.el.innerHTML = UI.math(text); }
     if (e.c !== cls) { e.c = cls; e.el.className = cls; }
-    const tr = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(${/\bl\b/.test(cls) ? '0' : '-50%'},-50%)`;
-    if (e.p !== tr) { e.p = tr; e.el.style.transform = tr; }
     if (!e.on) { e.on = true; e.el.style.display = ''; }
+    const left = /\bl\b/.test(cls);
+    if (!big) {                                             // 그림 밖으로 나가지 않게 안쪽으로 당김 (가장자리에 가까울 때만 너비를 잼)
+      const VW = W * k, VH = H * k, far = text.length * 10 + 14;
+      if ((left ? x < 0 : x < far) || x > VW - far || y < 16 || y > VH - 16) { const id = text + '|' + cls + '|' + k; if (e.id !== id) { e.id = id; e.w = e.el.offsetWidth / 2; e.h = e.el.offsetHeight / 2; } const a = left ? 0 : e.w, b = left ? e.w * 2 : e.w; x = Math.max(a + 1, Math.min(VW - b - 1, x)); y = Math.max(e.h, Math.min(VH - e.h, y)); }
+    }
+    const tr = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(${left ? '0' : '-50%'},-50%)`;
+    if (e.p !== tr) { e.p = tr; e.el.style.transform = tr; }
   };
   const flushT = () => { for (let i = used; i < pool.length; i++) if (pool[i].on) { pool[i].on = false; pool[i].el.style.display = 'none'; } };
 

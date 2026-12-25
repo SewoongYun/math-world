@@ -24,7 +24,7 @@ export async function createSky(o) {
   for (const [k, n] of nodes.entries()) {
     o.progress(k, nodes.length); await new Promise(r => setTimeout(r));
     const mine = links.filter(l => l.a === n || l.b === n);
-    n.S = sizeOf(n.r, n.places.length + (n.mark ? 1 : 0));
+    n.S = sizeOf(n.r, n.places.length + (n.mark ? 1 : 0) + (n.id === 'home' ? 2 : 0));
     n.art = island({ ...n, season, ends: mine.map(l => { const q = l.a === n ? l.b : l.a; return [q.x - n.x, q.y - n.y]; }), acorns: n.acorns, folk: n.folk.length });
     mine.forEach((l, j) => { l[l.a === n ? 'ea' : 'eb'] = n.art.ends[j]; });
     n.mips = [n.art.can]; n.glows = [n.art.glow]; for (let j = 0; j < 2; j++) { n.mips.push(half(n.mips[j])); n.glows.push(half(n.glows[j])); }
