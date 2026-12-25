@@ -44,7 +44,7 @@ export function createWalk({ nodes, links, onArrive, onStep, still }) {
   const home = nodes[0], h = { x: home.x, y: home.y, n: home, at: home, l: null, u: 0, g: free(home, [home.S / 2 + 40, home.S / 2 + 40]), dir: [0, 1], phase: 0, moving: 0, run: 0, wave: 0, sit: 0, plan: null, then: null, mark: null, ride: null, gone: null, ox: 0, oy: 0 };
   const spot = () => { if (h.l) { const l = h.l; h.x = l.A[0] + (l.ux - l.uy) * h.u; h.y = l.A[1] + (l.ux + l.uy) / 2 * h.u + sag(l, h.u); } else [h.x, h.y] = toW(h.n, h.g); };
   const soft = fn => { const x = h.x + h.ox, y = h.y + h.oy; fn(); spot(); h.ox = x - h.x; h.oy = y - h.y; };     // 자리를 옮겨 놓을 때 툭 튀지 않게
-  const enter = (l, n) => soft(() => { h.l = l; h.u = l.a === n ? 0 : l.len; });
+  const enter = (l, n) => soft(() => { h.way = null; h.l = l; h.u = l.a === n ? 0 : l.len; });
   const leave = n => { soft(() => { const l = h.l; h.l = null; h.n = n; h.g = free(n, endOf(l, n)); }); if (h.at !== n) { h.at = n; onArrive(n); } };
   spot();
 
@@ -57,7 +57,7 @@ export function createWalk({ nodes, links, onArrive, onStep, still }) {
     add(n, g); return { segs, len };
   }
   function stop() { h.plan = h.then = h.mark = null; }
-  function settle(n, g) { h.l = null; h.n = n; h.g = free(n, g); h.ox = h.oy = 0; spot(); if (h.at !== n) { h.at = n; onArrive(n); } }
+  function settle(n, g) { h.l = h.way = null; h.n = n; h.g = free(n, g); h.ox = h.oy = 0; spot(); if (h.at !== n) { h.at = n; onArrive(n); } }
   /* 그 자리로: 가까우면 걸어서, 멀면 열기구로 */
   function goTo(n, g, then, o = {}) {
     if (h.ride) { if (then) h.then = then; return 'ride'; }
@@ -74,13 +74,25 @@ export function createWalk({ nodes, links, onArrive, onStep, still }) {
     return false;
   }
   const face = (gx, gy) => { h.dir = [gx - gy, (gx + gy) / 2]; };
-  /* 방향키·조이스틱: (ix, iy) 는 화면의 오른쪽·아래쪽 */
+  /* 방향키·조이스틱: (ix, iy) 는 화면의 오른쪽·아래쪽. run 은 방향키면 참·거짓, 조이스틱이면 걷는 빠르기(수) */
   function steer(ix, iy, run, dt) {
     if (h.ride) return; stop(); h.sit = 0; let gx = iy + ix, gy = iy - ix; const l = Math.hypot(gx, gy); if (l < .01) return; gx /= l; gy /= l; face(gx, gy);
-    h.held = Math.min(3, (h.held || 0) + dt); const v = SPEED * (run ? 1.75 : lerp(1, 1.35, clamp((h.held - .8) / 1, 0, 1))) * dt; h.now = true;
+    const thumb = typeof run === 'number'; h.held = thumb ? 0 : Math.min(3, (h.held || 0) + dt); h.pace = thumb ? clamp(.5 + run * .55, .6, 1.1) : 1; const v = SPEED * (thumb ? run : run ? 1.75 : lerp(1, 1.35, clamp((h.held - .8) / 1, 0, 1))) * dt; h.now = true;
     if (h.l) { const k = gx * h.l.ux + gy * h.l.uy; if (Math.abs(k) > .2) { h.u += Math.sign(k) * v * Math.max(.75, Math.abs(k)); if (h.u <= 0) leave(h.l.a); else if (h.u >= h.l.len) leave(h.l.b); } return; }
-    for (const q of links) { if (q.a !== h.n && q.b !== h.n) continue; const e = endOf(q, h.n), s = q.a === h.n ? 1 : -1, d = Math.hypot(e[0] - h.g[0], e[1] - h.g[1]); if (d > 15) continue; if (!q.len) { if (h.shutT > 0) continue; const A = q.a === h.n ? q.A : q.B, B = q.a === h.n ? q.B : q.A, dx = B[0] - A[0], dy = B[1] - A[1]; if (h.dir[0] * dx + h.dir[1] * dy > 0) { h.shutT = 4; onArrive(null, other(q, h.n)); } continue; } if ((gx * q.ux + gy * q.uy) * s > .4) { enter(q, h.n); return; } }
-    if (!shift(gx, gy, v)) h.now = false;
+    for (const q of links) { if (q.a !== h.n && q.b !== h.n) continue; const e = endOf(q, h.n), s = q.a === h.n ? 1 : -1, d = Math.hypot(e[0] - h.g[0], e[1] - h.g[1]); if (d > (thumb && q.len ? 26 : 15)) continue; if (!q.len) { if (h.shutT > 0) continue; const A = q.a === h.n ? q.A : q.B, B = q.a === h.n ? q.B : q.A, dx = B[0] - A[0], dy = B[1] - A[1]; if (h.dir[0] * dx + h.dir[1] * dy > 0) { h.shutT = 4; onArrive(null, other(q, h.n)); } continue; } if ((gx * q.ux + gy * q.uy) * s > .4) { enter(q, h.n); return; } }
+    const q = thumb ? ahead(gx, gy) : null; if (h.way && h.way.q !== q) h.way = null;
+    if (h.way) { along(h.way.pts, v); return; }
+    if (q) { const e = endOf(q, h.n), dx = e[0] - h.g[0], dy = e[1] - h.g[1], d = Math.hypot(dx, dy) || 1, k = .8 * (1 - d / 110); gx = lerp(gx, dx / d, k); gy = lerp(gy, dy / d, k); const m = Math.hypot(gx, gy) || 1; gx /= m; gy /= m; face(gx, gy); }
+    if (!shift(gx, gy, v)) { h.now = false; if (q) { const pts = path(h.n, h.g, endOf(q, h.n)); let len = 0, p = h.g; for (const c of pts) { len += Math.hypot(c[0] - p[0], c[1] - p[1]); p = c; } if (len < 190) { h.way = { q, pts }; along(pts, v); h.now = true; } } }
+  }
+  /* 조이스틱으로 다리 쪽을 밀고 있으면 그 다리: 가까울수록 입구로 부드럽게 끌리고, 나무나 모서리에 걸리면 입구까지 돌아감 */
+  function ahead(gx, gy) {
+    let best = null, bd = 95;
+    for (const q of open) { if (q.a !== h.n && q.b !== h.n) continue; const e = endOf(q, h.n), s = q.a === h.n ? 1 : -1, d = Math.hypot(e[0] - h.g[0], e[1] - h.g[1]); if (d < bd && (gx * q.ux + gy * q.uy) * s > .6) { bd = d; best = q; } }
+    return best;
+  }
+  function along(pts, v) {
+    while (v > 0 && pts.length) { const dx = pts[0][0] - h.g[0], dy = pts[0][1] - h.g[1], d = Math.hypot(dx, dy); if (d > .5) face(dx / d, dy / d); if (d > v) { h.g = [h.g[0] + dx / d * v, h.g[1] + dy / d * v]; return; } h.g = pts.shift(); v -= d; }
   }
   function follow(dt) {
     let v = SPEED * (h.fast || 1) * dt; h.now = true;
@@ -97,8 +109,8 @@ export function createWalk({ nodes, links, onArrive, onStep, still }) {
       const r = h.ride; r.t += dt; const u = Math.min(1, r.t / r.dur), e = ease(u); h.x = lerp(r.x0, r.x1, e); h.y = lerp(r.y0, r.y1, e); r.up = Math.sin(Math.PI * Math.min(1, u)) * 46 + Math.min(1, u * 8, (1 - u) * 8) * 14; h.ox = h.oy = 0;
       if (u >= 1) { h.ride = null; h.gone = { x: r.x1, y: r.y1, t: 0 }; settle(r.n, r.g); h.dir = [0, 1]; const f = h.then; h.then = null; if (f) f(); }
     } else {
-      if (h.plan) follow(dt); if (!h.now) h.held = 0;
-      const o = h.phase; if (h.now) { h.phase += dt * 9.5 * (h.held > 1.6 || h.fast > 1.3 ? 1.2 : 1); if (Math.floor(o / Math.PI) !== Math.floor(h.phase / Math.PI)) onStep(); } h.moving = clamp(h.moving + (h.now ? dt * 9 : -dt * 9), 0, 1); if (h.moving === 0) h.phase = 0; h.now = false; spot();
+      if (h.plan) follow(dt); if (!h.now) { h.held = 0; h.way = null; }
+      const o = h.phase; if (h.now) { h.phase += dt * 9.5 * (h.plan ? h.fast > 1.3 ? 1.2 : 1 : h.held > 1.6 ? 1.2 : h.pace || 1); if (Math.floor(o / Math.PI) !== Math.floor(h.phase / Math.PI)) onStep(); } h.moving = clamp(h.moving + (h.now ? dt * 9 : -dt * 9), 0, 1); if (h.moving === 0) h.phase = 0; h.now = false; spot();
       const k = Math.exp(-dt * 11); h.ox *= k; h.oy *= k;
     }
     if (h.gone && (h.gone.t += dt) > 3.4) h.gone = null;

@@ -134,7 +134,7 @@ function setup(canvas) {
   const pts = new Map(); let gap = 0;
   cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (x) {} pts.set(e.pointerId, [e.clientX, e.clientY]); touched = true; gap = 0;
     if (cur && cur.grab && live && pts.size === 1 && cur.grab(st, hit(e), true) !== false) { held = true; again(true); } });
-  cv.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; if (held) { cur.grab(st, hit(e), false); again(true); } else if (pts.size === 1) { az -= (e.clientX - p[0]) * .007; el = clamp(el + (e.clientY - p[1]) * .005, .06, 1.35); } p[0] = e.clientX; p[1] = e.clientY; if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) zoom = clamp(zoom * gap / d, .45, 1.8); gap = d; } });
+  cv.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; if (held) { cur.grab(st, hit(e), false); again(true); } else if (pts.size === 1) { const g = e.pointerType === 'mouse' ? 1 : .62; az -= (e.clientX - p[0]) * .007 * g; el = clamp(el + (e.clientY - p[1]) * .005 * g, .06, 1.35); } p[0] = e.clientX; p[1] = e.clientY; if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) zoom = clamp(zoom * gap / d, .45, 1.8); gap = d; } });
   for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { pts.delete(e.pointerId); gap = 0; held = false; });
   cv.addEventListener('wheel', e => { e.preventDefault(); touched = true; zoom = clamp(zoom * Math.exp(e.deltaY * .001), .45, 1.8); }, { passive: false });
   return true;

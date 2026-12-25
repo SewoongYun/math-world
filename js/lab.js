@@ -16,26 +16,52 @@
   const pool = []; let used = 0;
   const T = (x, y, text, cls = '') => word(x * k, y * k, text, cls), word = (x, y, text, cls = '') => {      // T 는 그림 칸 자리, word 는 화면 점 자리(3D)
     let e = pool[used++];
-    if (!e) { e = { el: document.createElement('span') }; tx.append(e.el); pool.push(e); }
+    if (!e) { e = { el: document.createElement('span'), ox: 0, oy: 0 }; tx.append(e.el); pool.push(e); }
     text = String(text);
     if (e.t !== text) { e.t = text; e.el.innerHTML = UI.math(text); }
     if (e.c !== cls) { e.c = cls; e.el.className = cls; }
-    if (!e.on) { e.on = true; e.el.style.display = ''; }
-    const left = /\bl\b/.test(cls);
-    if (!big) {                                             // 그림 밖으로 나가지 않게 안쪽으로 당김 (가장자리에 가까울 때만 너비를 잼)
-      const VW = W * k, VH = H * k, far = text.length * 10 + 14;
-      if ((left ? x < 0 : x < far) || x > VW - far || y < 16 || y > VH - 16) { const id = text + '|' + cls + '|' + k; if (e.id !== id) { e.id = id; e.w = e.el.offsetWidth / 2; e.h = e.el.offsetHeight / 2; } const a = left ? 0 : e.w, b = left ? e.w * 2 : e.w; x = Math.max(a + 1, Math.min(VW - b - 1, x)); y = Math.max(e.h, Math.min(VH - e.h, y)); }
-    }
-    const tr = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(${left ? '0' : '-50%'},-50%)`;
-    if (e.p !== tr) { e.p = tr; e.el.style.transform = tr; }
+    if (!e.on) { e.on = e.fresh = true; e.el.style.display = ''; }
+    e.x = x; e.y = y; e.left = /\bl\b/.test(cls);
   };
-  const flushT = () => { for (let i = used; i < pool.length; i++) if (pool[i].on) { pool[i].on = false; pool[i].el.style.display = 'none'; } };
+  /* 이름표 자리 잡기: 그림 밖으로 나가면 안쪽으로 당기고, 서로 겹치면 긴 쪽이 가장 가까운 빈 곳으로 비켜섬.
+     글자 너비는 부딪힐 만할 때만 재고, 잰 값은 적어 둠. 화면에서 직접 재면 느려서, 분수가 없는 글자는 붓(ruler)으로 잼 */
+  const sizes = new Map(), looks = new Map(), ruler = document.createElement('canvas').getContext('2d');
+  const look = e => { const id = e.c + '|' + tx.className; let q = looks.get(id); if (!q) { const s = getComputedStyle(e.el), n = v => parseFloat(v) || 0; if (n(s.fontSize)) looks.set(id, q = { font: `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`, w: n(s.paddingLeft) + n(s.paddingRight), h: n(s.fontSize) * 1.2 + n(s.paddingTop) + n(s.paddingBottom) }); } return q; };
+  const size = e => {
+    const id = e.t + '|' + e.c + '|' + tx.className; let s = sizes.get(id);
+    if (!s) { if (sizes.size > 1500) sizes.clear(); const q = e.el.firstElementChild ? null : look(e); if (q) { ruler.font = q.font; s = [(ruler.measureText(e.t).width + q.w) / 2, q.h / 2]; } else s = [e.el.offsetWidth / 2, e.el.offsetHeight / 2]; if (s[0]) sizes.set(id, s); }
+    return s;
+  };
+  const hits = (a, b, x = a.X, y = a.Y) => { if (Math.abs(x - b.X) > a.rw + b.rw || Math.abs(y - b.Y) > 30) return false; const A = size(a), B = size(b); return Math.min(x + A[0], b.X + B[0]) - Math.max(x - A[0], b.X - B[0]) > 5 && Math.min(y + A[1], b.Y + B[1]) - Math.max(y - A[1], b.Y - B[1]) > 6; };
+  function seat() {
+    const VW = W * k, VH = H * k, all = pool.slice(0, used), put = [];
+    for (const e of all) {
+      e.rw = e.t.length * 7.5 + 10; e.X = e.left ? e.x + size(e)[0] : e.x; e.Y = e.y;
+      if (e.X < e.rw || e.X > VW - e.rw || e.Y < 16 || e.Y > VH - 16) { const [w, h] = size(e); e.X = Math.max(w + 1, Math.min(VW - w - 1, e.X)); e.Y = Math.max(h, Math.min(VH - h, e.Y)); }
+      e.still = e.t.length < 3 || !/gold|blue|red|lab|tag/.test(e.c); if (e.still) put.push(e);
+    }
+    for (const e of all) {
+      if (e.still) { e.ox = e.oy = 0; continue; }
+      const bad = put.filter(q => hits(e, q)); let bx = 0, by = 0, dir = -1;
+      if (bad.length) {
+        const [w, h] = size(e); let best = 46;
+        for (const q of bad) { const [a, b] = size(q); [[q.X - a - w - 1, e.Y], [q.X + a + w + 1, e.Y], [e.X, q.Y - b - h - 1], [e.X, q.Y + b + h + 1]].forEach(([x, y], i) => { const c = Math.abs(x - e.X) + Math.abs(y - e.Y) - (e.dir === i ? 8 : 0); if (c < best && x - w >= 0 && x + w <= VW && y - h >= 0 && y + h <= VH && !put.some(p => hits(e, p, x, y))) { best = c; bx = x - e.X; by = y - e.Y; dir = i; } }); }
+      }
+      e.dir = dir; e.X += bx; e.Y += by; put.push(e);
+      const f = e.fresh || Math.hypot(bx - e.ox, by - e.oy) < 1 ? 1 : .35; e.ox += (bx - e.ox) * f; e.oy += (by - e.oy) * f; e.X += e.ox - bx; e.Y += e.oy - by;      // 비켜설 때 툭 튀지 않게
+    }
+  }
+  const flushT = () => {
+    if (!big) seat();
+    for (let i = 0; i < used; i++) { const e = pool[i], tr = big ? `translate(${Math.round(e.x)}px,${Math.round(e.y)}px) translate(${e.left ? '0' : '-50%'},-50%)` : `translate(${Math.round(e.X)}px,${Math.round(e.Y)}px) translate(-50%,-50%)`; e.fresh = false; if (e.p !== tr) { e.p = tr; e.el.style.transform = tr; } }
+    for (let i = used; i < pool.length; i++) if (pool[i].on) { pool[i].on = false; pool[i].el.style.display = 'none'; }
+  };
 
   function fit() {                                          // 도트 한 칸이 화면 점의 정수배가 되게
     const dpr = window.devicePixelRatio || 1, wide = innerWidth > 920;
     if (wide) k = Math.max(1, Math.floor(Math.min((innerWidth - 78 - 380) / W, (innerHeight - 118) / H) * dpr)) / dpr; else k = Math.min(innerWidth / W, innerHeight * .46 / H);
     cv.style.width = W * k + 'px'; cv.style.height = H * k + 'px'; card.classList.toggle('big', big); tx.style.width = big ? '100%' : W * k + 'px'; tx.style.height = big ? '100%' : H * k + 'px';
-    tx.classList.toggle('small', !big && k < 1.5); tx.classList.toggle('big', big || k >= 2.6);
+    tx.classList.toggle('small', !big && k < 1.5); tx.classList.toggle('tiny', !big && k < 1.2); tx.classList.toggle('big', big || k >= 2.6);
     cv.hidden = big; $('lab3Cv').hidden = !big; if (big) LAB.three.size(wide);
   }
 

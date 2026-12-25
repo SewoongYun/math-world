@@ -268,7 +268,7 @@ body.carded .banner, body.mapping .banner { display: none; }
 #charBox h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* ── 휴대폰: 엄지로 미는 조이스틱 ── */
-.stick { position: fixed; z-index: 5; left: max(18px, env(safe-area-inset-left)); bottom: calc(max(22px, env(safe-area-inset-bottom)) + var(--ph, 0px)); width: 114px; height: 114px; background: rgba(255, 248, 226, .5); clip-path: var(--k19); touch-action: none; -webkit-user-select: none; user-select: none; }
+.stick { position: fixed; z-index: 5; left: max(18px, env(safe-area-inset-left)); bottom: calc(max(22px, env(safe-area-inset-bottom)) + var(--ph, 0px)); width: 132px; height: 132px; background: rgba(255, 248, 226, .5); clip-path: var(--k19); touch-action: none; -webkit-user-select: none; user-select: none; }
 .stick i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; background: var(--bub); clip-path: var(--k7); pointer-events: none; }
 body.mapping .stick, body.sky.carded .stick, body.shot .stick, body.intro .stick { display: none; }
 #skyBtn { position: fixed; z-index: 5; right: 18px; top: max(18px, env(safe-area-inset-top)); font-size: 18px; }
@@ -382,7 +382,7 @@ body.sky #scene { display: none; } body.intro #skyLabels { visibility: hidden; }
 .lab-tx > span { position: absolute; left: 0; top: 0; white-space: nowrap; font: 14px/1.2 var(--px); color: var(--ink); }
 .lab-tx .lite { color: #fff; } .lab-tx .gold, .lab-tx .blue, .lab-tx .red, .lab-tx .lab, .lab-tx .tag { padding: 3px 8px 5px; clip-path: var(--k2); }
 .lab-tx .gold { background: #ffd866; } .lab-tx .blue { color: #fff; background: #2f6ea3; } .lab-tx .red { color: #fff; background: #b9432f; } .lab-tx .lab { background: rgba(255, 248, 226, .9); } .lab-tx .tag { background: #5b4033; color: #fff; }
-.lab-tx.big > span { font-size: 18px; } .lab-tx.small > span { font-size: 12px; } .lab-tx .frac { font-size: .82em; margin: 0 2px; } .lab-tx.small .tag, .lab-tx.small .red { padding: 2px 5px 3px; }
+.lab-tx.big > span { font-size: 18px; } .lab-tx.small > span { font-size: 12px; } .lab-tx .frac { font-size: .82em; margin: 0 2px; } .lab-tx.small .tag, .lab-tx.small .red { padding: 2px 5px 3px; } .lab-tx.tiny > span { font-size: 11px; } .lab-tx.tiny .gold, .lab-tx.tiny .blue, .lab-tx.tiny .red, .lab-tx.tiny .lab, .lab-tx.tiny .tag { padding: 1px 4px 2px; }
 .lab-side { width: 380px; flex: none; display: grid; gap: 14px; }
 .lab-say { display: flex; align-items: flex-end; gap: 4px; }
 .lab-say span img { display: block; width: auto; height: 96px; image-rendering: pixelated; }

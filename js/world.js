@@ -985,15 +985,24 @@ async function main() {
   let vhNow = cam.dist * 1.25;
   const keys = new Set();
   /* 휴대폰: 엄지로 미는 조이스틱 (화면 왼쪽 아래). 땅을 눌러 걷기와 함께 쓸 수 있음 */
-  const stick = { x: 0, y: 0, id: null, cx: 0, cy: 0 }, stickEl = $('stick'), stickOn = () => Math.hypot(stick.x, stick.y) > .22;
+  const stick = { x: 0, y: 0, id: null, cx: 0, cy: 0, go: false, dx: 0, dy: 0, full: 0 }, stickEl = $('stick'), stickOn = () => Math.hypot(stick.x, stick.y) > .2;
+  /* 살짝 밀면 천천히, 끝까지 밀면 제 빠르기로, 끝까지 밀고 있으면 조금 더 빨리. 방향은 손가락의 떨림을 걸러 부드럽게 */
+  const PACE = { slow: .44, mid: .62, fast: .92 }, PKEY = 'math-world-pace'; let paceName = 'mid';
+  function stickGo(dt) {
+    const m = Math.hypot(stick.x, stick.y), t = clamp((m - .2) / .65, 0, 1), k = stick.go ? 1 - Math.exp(-dt * 13) : 1; stick.go = true;
+    stick.dx = lerp(stick.dx, stick.x / m, k); stick.dy = lerp(stick.dy, stick.y / m, k); if (Math.hypot(stick.dx, stick.dy) < .05) { stick.dx = stick.x / m; stick.dy = stick.y / m; }
+    stick.full = m > .92 ? stick.full + dt : 0;
+    return PACE[paceName] * (innerWidth < 700 ? 1 : 1.3) * lerp(.36, 1, t * t) * lerp(1, 1.3, clamp((stick.full - 1) / 1.2, 0, 1));
+  }
   if (stickEl) {
     stickEl.hidden = !coarse;
-    const knob = stickEl.firstElementChild, SR = 34;
+    const knob = stickEl.firstElementChild, SR = 42;
     const put = e => { let dx = e.clientX - stick.cx, dy = e.clientY - stick.cy; const d = Math.hypot(dx, dy); if (d > SR) { dx *= SR / d; dy *= SR / d; } stick.x = dx / SR; stick.y = dy / SR; knob.style.transform = `translate(${Math.round(dx)}px,${Math.round(dy)}px)`; };
-    const end = e => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
+    const end = e => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = stick.full = 0; stick.go = false; knob.style.transform = ''; };
     stickEl.addEventListener('pointerdown', e => {
       if (stick.id != null) return;
       const r = stickEl.getBoundingClientRect(); stick.id = e.pointerId; stick.cx = r.left + r.width / 2; stick.cy = r.top + r.height / 2;      // 누른 순간의 가운데를 기억 (대화창이 떠서 자리가 바뀌어도 방향이 튀지 않게)
+      stick.cx += (e.clientX - stick.cx) * .5; stick.cy += (e.clientY - stick.cy) * .5;      // 가운데를 비껴 눌러도 갑자기 뛰어나가지 않게, 누른 쪽으로 반쯤 옮김
       try { stickEl.setPointerCapture(e.pointerId); } catch (err) {}
       put(e); e.preventDefault(); 
     });
@@ -1043,13 +1052,13 @@ async function main() {
     else return;
     stuck = 0; marker.position.set(target.x, .14, target.z); marker.visible = !target.it;
   }
-  const ptr = new Map(); let dragDist = 0, pinch0 = 0, dist0 = 0, z0 = 1, hoverT = 0;
+  const ptr = new Map(), SLOP = e => e.pointerType === 'mouse' ? 6 : 14; let dragDist = 0, px0 = 0, py0 = 0, pinch0 = 0, dist0 = 0, z0 = 1, hoverT = 0;
   const pinch = () => { const [a, b] = [...ptr.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
   const groundAt = (cx, cy) => { aim(cx, cy); return ray.ray.intersectPlane(ground, hitV) ? [hitV.x, hitV.z] : null; };
   canvas.addEventListener('pointerdown', e => {
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     ptr.set(e.pointerId, [e.clientX, e.clientY]);
-    if (ptr.size === 1) dragDist = 0; else if (ptr.size === 2) { pinch0 = pinch(); dist0 = cam.dist; z0 = mapZT; dragDist = 99; }
+    if (ptr.size === 1) { dragDist = 0; px0 = e.clientX; py0 = e.clientY; } else if (ptr.size === 2) { pinch0 = pinch(); dist0 = cam.dist; z0 = mapZT; dragDist = 99; }
     canvas.focus();
   });
   canvas.addEventListener('pointermove', e => {
@@ -1062,9 +1071,9 @@ async function main() {
     }
     const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
     if (ptr.size === 1) {
-      dragDist += Math.abs(dx) + Math.abs(dy);
-      if (dragDist > 8 && !mapOn) { cam.yaw -= dx * .006; cam.pitch = clamp(cam.pitch + dy * .004, .6, 1.3); canvas.classList.add('drag'); }
-      else if (dragDist > 8 && mapOn && mapZT > 1.01) {                                // 지도: 끌어서 옮기기 (확대했을 때만)
+      const was = dragDist > SLOP(e), g = e.pointerType === 'mouse' ? 1 : .62; dragDist = Math.max(dragDist, Math.hypot(e.clientX - px0, e.clientY - py0)); if (!was) return;      // 손가락이 조금 떨리는 것은 끌기로 보지 않음
+      if (!mapOn) { cam.yaw -= dx * .006 * g; cam.pitch = clamp(cam.pitch + dy * .004 * g, .6, 1.3); canvas.classList.add('drag'); }
+      else if (mapZT > 1.01) {                                // 지도: 끌어서 옮기기 (확대했을 때만)
         const wpp = mapBase() / mapZ / innerHeight;
         panT[0] -= dx * wpp; panT[1] -= dy * wpp / Math.sin(MAP_PITCH); clampPan(); pan[0] = panT[0]; pan[1] = panT[1]; canvas.classList.add('drag');
       }
@@ -1076,7 +1085,7 @@ async function main() {
   const lift = e => {
     if (!ptr.has(e.pointerId)) return;
     const single = ptr.size === 1; ptr.delete(e.pointerId); canvas.classList.remove('drag');
-    if (single && dragDist <= 8 && e.type === 'pointerup') click(e.clientX, e.clientY);
+    if (single && dragDist <= SLOP(e) && e.type === 'pointerup') click(px0, py0);
   };
   canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
   canvas.addEventListener('wheel', e => {
@@ -1165,10 +1174,10 @@ async function main() {
     } else if (!mapOn && started()) {
       let ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
       let iy = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
-      if (!ix && !iy && stickOn() && !typing()) { ix = stick.x; iy = -stick.y; }
+      let pace = 1; if (!ix && !iy && stickOn() && !typing()) { pace = stickGo(dt); ix = stick.dx; iy = -stick.dy; }
       if (ix || iy) {
         target = null; marker.visible = false;
-        const l = Math.hypot(ix, iy), fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
+        const l = Math.hypot(ix, iy) / pace, fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
         vx = (rx * ix + fx * iy) / l; vz = (rz * ix + fz * iy) / l;
       } else if (target) {
         const dx = target.x - pl.x, dz = target.z - pl.z, d = Math.hypot(dx, dz), stop = target.it ? (target.it.npc ? 1.8 : Math.min(1.2, target.it.r * .5)) : .35;
@@ -1176,13 +1185,13 @@ async function main() {
       }
     }
     if (vx || vz) {
-      let n = collide(pl.x + vx * SPEED * dt, pl.z + vz * SPEED * dt); n = clampWalk(n[0], n[1]);
+      const mv = Math.hypot(vx, vz); let n = collide(pl.x + vx * SPEED * dt, pl.z + vz * SPEED * dt); n = clampWalk(n[0], n[1]);
       if (!moodNow && (islandAt(n[0], n[1]) || null) !== stageAt) n = [pl.x, pl.z];      // 체험하는 섬 안에서만 움직임 (다른 섬은 하늘 지도에서)
       let moved = Math.hypot(n[0] - pl.x, n[1] - pl.z);
-      if (moved < SPEED * dt * .25 && !(target && target.it) && !(doorT > 0)) for (const c of circles) {      // 둥근 것에 정면으로 막히면 옆으로 비켜 돌아감
+      if (moved < SPEED * dt * .25 * mv && !(target && target.it) && !(doorT > 0)) for (const c of circles) {      // 둥근 것에 정면으로 막히면 옆으로 비켜 돌아감
         const dx = pl.x - c[0], dz = pl.z - c[1], d = Math.hypot(dx, dz) || 1;
-        if (d > c[2] + .67 || vx * dx + vz * dz > -.8 * d || (target && Math.hypot(target.x - c[0], target.z - c[1]) < c[2] + .7)) continue;
-        const s = (-vx * dz + vz * dx >= 0 ? 1 : -1) * SPEED * dt * .7 / d;
+        if (d > c[2] + .67 || vx * dx + vz * dz > -.8 * d * mv || (target && Math.hypot(target.x - c[0], target.z - c[1]) < c[2] + .7)) continue;
+        const s = (-vx * dz + vz * dx >= 0 ? 1 : -1) * SPEED * dt * .7 * mv / d;
         n = collide(pl.x - dz * s, pl.z + dx * s); n = clampWalk(n[0], n[1]); moved = Math.hypot(n[0] - pl.x, n[1] - pl.z); break;
       }
       pl.x = n[0]; pl.z = n[1];
@@ -1369,6 +1378,9 @@ async function main() {
     const b = $('liteBtn'); if (b) { b.setAttribute('aria-pressed', String(!!on)); UI.setIc(b, 'feather', on ? '가볍게 보기: 켬' : '가볍게 보기: 끔'); }
   }
   { let on = false; try { on = localStorage.getItem(LKEY) === '1'; } catch (e) {} setLite(on); }
+  function setPace(n, keep) { paceName = PACE[n] ? n : 'mid'; for (const b of document.querySelectorAll('#paceSeg button')) b.setAttribute('aria-pressed', String(b.dataset.pace === paceName)); if (keep) try { localStorage.setItem(PKEY, paceName); } catch (e) {} }
+  { let n = 'mid'; try { n = localStorage.getItem(PKEY) || n; } catch (e) {} setPace(n); $('paceRow').hidden = !coarse; }
+  $('paceSeg').addEventListener('click', e => { const b = e.target.closest('button[data-pace]'); if (!b) return; setPace(b.dataset.pace, true); SFX.play('click'); UI.toast(paceName === 'slow' ? '천천히 걸을게요' : paceName === 'fast' ? '빠르게 걸을게요' : '보통 빠르기로 걸을게요'); });
   if ($('liteBtn')) $('liteBtn').addEventListener('click', () => { setLite(!LIGHT.lite, true); UI.toast(LIGHT.lite ? '가볍게 보기를 켰어요. 번지는 불빛과 그림자를 쉬어요' : '가볍게 보기를 껐어요'); });
   let slowN = 0, slowT = 0, slowDone = false;              // 처음 몇 초가 많이 느리면 한 번 알려 줌
   function frame(now) {
@@ -1517,17 +1529,17 @@ async function main() {
   $('quest').addEventListener('click', () => { if (!quest) return; const id = quest.p.id; if (sky.sel && sky.sel.p.id === id && cur) { if (UI.needLab(quest.p)) LAB.open(id); else UI.quiz(id); } else select(id); });
   /* 끌기 · 두 손가락 · 휠 */
   {
-    const fingers = new Map(); let moved = 0, d0 = 0, zz = 1, lastMove = 0, sx = 0, sy = 0;
+    const fingers = new Map(), slop = e => e.pointerType === 'mouse' ? 6 : 14; let moved = 0, d0 = 0, zz = 0, lastMove = 0, sx = 0, sy = 0, x0 = 0, y0 = 0;
     const two = () => { const [a, b] = [...fingers.values()]; return [Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
-    SKYC.addEventListener('pointerdown', e => { try { SKYC.setPointerCapture(e.pointerId); } catch (err) {} fingers.set(e.pointerId, [e.clientX, e.clientY]); sky.stop(); sx = sy = 0; if (fingers.size === 1) moved = 0; else if (fingers.size === 2) { d0 = two()[0]; zz = sky.cam.z; moved = 99; } SKYC.focus(); });
+    SKYC.addEventListener('pointerdown', e => { try { SKYC.setPointerCapture(e.pointerId); } catch (err) {} fingers.set(e.pointerId, [e.clientX, e.clientY]); sky.stop(); sx = sy = 0; if (fingers.size === 1) { moved = 0; x0 = e.clientX; y0 = e.clientY; } else if (fingers.size === 2) { d0 = two()[0]; zz = 0; moved = 99; } SKYC.focus(); });
     SKYC.addEventListener('pointermove', e => {
       const p = fingers.get(e.pointerId);
       if (!p) { const now = performance.now(); if (now - lastMove > 70 && started()) { lastMove = now; SKYC.classList.toggle('hot', !!sky.hit(e.clientX, e.clientY)); } return; }
       const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
-      if (fingers.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved > 7) { const now = performance.now(), dt = Math.max(8, now - lastMove) / 1000; lastMove = now; sx = lerp(sx, dx / dt, .4); sy = lerp(sy, dy / dt, .4); sky.drag(dx, dy); SKYC.classList.add('drag');  } }
-      else if (fingers.size === 2) { const [d, x, y] = two(); sky.zoomAt(zz * d / d0, x, y); sky.drag(dx / 2, dy / 2); }
+      if (fingers.size === 1) { const was = moved > slop(e); moved = Math.max(moved, Math.hypot(e.clientX - x0, e.clientY - y0)); if (was) { const now = performance.now(), dt = Math.max(8, now - lastMove) / 1000; lastMove = now; sx = lerp(sx, dx / dt, .4); sy = lerp(sy, dy / dt, .4); sky.drag(dx, dy); SKYC.classList.add('drag');  } }
+      else if (fingers.size === 2) { const [d, x, y] = two(); if (!zz && Math.abs(d - d0) > 12) { zz = sky.cam.z; d0 = d; } if (zz) sky.zoomAt(zz * Math.pow(d / d0, .85), x, y); sky.drag(dx / 2, dy / 2); }      // 두 손가락이 12px 넘게 벌어지거나 모여야 크기가 바뀜
     });
-    const up = e => { if (!fingers.has(e.pointerId)) return; const one = fingers.size === 1; fingers.delete(e.pointerId); SKYC.classList.remove('drag'); if (one && moved <= 7 && e.type === 'pointerup') skyClick(e.clientX, e.clientY); else if (one && moved < 90 + 1e9 && performance.now() - lastMove < 80) sky.fling(sx, sy); };
+    const up = e => { if (!fingers.has(e.pointerId)) return; const one = fingers.size === 1; fingers.delete(e.pointerId); SKYC.classList.remove('drag'); if (one && moved <= slop(e) && e.type === 'pointerup') skyClick(x0, y0); else if (one && performance.now() - lastMove < 80) { const g = e.pointerType === 'mouse' ? 1 : Math.min(.5, 520 / (Math.hypot(sx, sy) || 1)); sky.fling(sx * g, sy * g); } };
     SKYC.addEventListener('pointerup', up); SKYC.addEventListener('pointercancel', up); SKYC.addEventListener('contextmenu', e => e.preventDefault());
     SKYC.addEventListener('wheel', e => { e.preventDefault(); sky.zoomAt(sky.cam.z * Math.exp(-e.deltaY * .0014), e.clientX, e.clientY); }, { passive: false });
     addEventListener('resize', () => sky.resize());
@@ -1546,7 +1558,7 @@ async function main() {
   }
   function skyFrame(dt) {
     time += dt; for (const m of emos) if (m.t > 0) m.t -= dt;
-    if (started() && !typing()) { const ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0), iy = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0); const st = !ix && !iy && stickOn(); if (st || ix || iy) { if (sky.over) sky.push(ix, iy, dt); else { if (cur) { sky.clear(); setCur(null); } if (st) sky.steer(stick.x, stick.y, Math.hypot(stick.x, stick.y) > .97, dt); else sky.steer(ix, iy, keys.has('shift'), dt); } } pickUp(); }
+    if (started() && !typing()) { const ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0), iy = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0); const st = !ix && !iy && stickOn(); if (st || ix || iy) { if (sky.over) sky.push(ix, iy, dt); else { if (cur) { sky.clear(); setCur(null); } if (st) { const v = stickGo(dt); sky.steer(stick.dx, stick.dy, v, dt); } else sky.steer(ix, iy, keys.has('shift'), dt); } } pickUp(); }
     lookNear();
     sky.pad(cur ? Math.min(innerHeight * .26, promptEl.offsetHeight * .5) : 0);
     sky.frame(dt);
